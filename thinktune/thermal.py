@@ -185,3 +185,149 @@ _recorder = Recorder()
 
 def tick():
     return _recorder.tick()
+
+
+# ---------- Auswertung ----------
+BUCKETS = [("idle", 0, 10), ("mid", 10, 50), ("high", 50, 101)]
+MIN_POINTS = 20
+
+
+def _median(vals):
+    vals = sorted(v for v in vals if v is not None)
+    if not vals:
+        return None
+    m = len(vals) // 2
+    return vals[m] if len(vals) % 2 else (vals[m - 1] + vals[m]) / 2
+
+
+def test_ranges(phase):
+    rows = read_rows(phase, "test")
+    return [(rows[0]["ts"], rows[-1]["ts"])] if rows else []
+
+
+def summarize_long(rows, exclude=()):
+    rows = sorted((r for r in rows if not any(a <= r["ts"] <= b for a, b in exclude)), key=lambda r: r["ts"])
+    buckets = {}
+    for name, lo, hi in BUCKETS:
+        sel = [r for r in rows if r.get("load_pct") is not None and lo <= r["load_pct"] < hi]
+        buckets[name] = {"temp": _median(r.get("temp_c") for r in sel),
+                         "fan": _median(r.get("fan_rpm") for r in sel), "n": len(sel)}
+    secs = throttle = 0
+    for a, b in zip(rows, rows[1:]):
+        if b["ts"] - a["ts"] <= GAP:
+            secs += b["ts"] - a["ts"]
+        if a.get("throttle_ms") is not None and b.get("throttle_ms") is not None:
+            throttle += max(0, b["throttle_ms"] - a["throttle_ms"])    # Ruecksprung = Neustart
+    hours = secs / 3600
+    with_ac = [r["ac"] for r in rows if r.get("ac") is not None]
+    return {"buckets": buckets, "hours": hours, "n": len(rows),
+            "throttle_s_per_h": (throttle / 1000 / hours) if hours else 0.0,
+            "battery_share": (with_ac.count(0) / len(with_ac)) if with_ac else 0.0,
+            "first": rows[0]["ts"] if rows else None, "last": rows[-1]["ts"] if rows else None}
+
+
+def summarize_test(rows):
+    st = {s: [r for r in rows if r.get("stage") == s] for s in ("idle", "load", "cool")}
+    load, cool = st["load"], st["cool"]
+    out = {"idle_temp": _median(r.get("temp_c") for r in st["idle"]), "load_temp": None,
+           "max_temp": max((r["temp_c"] for r in rows if r.get("temp_c") is not None), default=None),
+           "load_mhz": _median(r.get("mhz") for r in load), "throttle_s": None, "cooldown_s": None,
+           "when": rows[0]["ts"] if rows else None}
+    if load:
+        end = load[-1]["ts"]
+        out["load_temp"] = _median(r.get("temp_c") for r in load if r["ts"] >= end - 300)
+        thr = [r["throttle_ms"] for r in load if r.get("throttle_ms") is not None]
+        if thr:
+            out["throttle_s"] = max(0, thr[-1] - thr[0]) / 1000
+    if cool:
+        limit = max(50.0, (out["idle_temp"] or 0) + 5)
+        start = cool[0]["ts"]
+        hit = next((r for r in cool if r.get("temp_c") is not None and r["temp_c"] <= limit), None)
+        out["cooldown_s"] = hit["ts"] - start if hit else None
+    return out
+
+
+def compare():
+    st = load_state()
+    out = {"note": st.get("note") or "", "long": {}, "test": {}}
+    for ph in PHASES:
+        rows = read_rows(ph, "long")
+        out["long"][ph] = summarize_long(rows, test_ranges(ph)) if rows else None
+        trows = read_rows(ph, "test")
+        out["test"][ph] = summarize_test(trows) if trows else None
+    return out
+
+
+# ---------- Bericht ----------
+def _f(v, fmt="%.1f"):
+    return fmt % v if v is not None else "–"
+
+
+def _d(a, b):
+    return "%+.1f" % (b - a) if a is not None and b is not None else "–"
+
+
+def _day(ts):
+    return time.strftime("%d.%m.%Y %H:%M", time.localtime(ts)) if ts else "–"
+
+
+def report_text(cmp):
+    from .i18n import T
+    L = []
+    L.append(T("Temperaturvergleich vorher/nachher", "Thermal comparison before/after"))
+    L.append("=" * 44)
+    if cmp.get("note"):
+        L.append(T("Was wurde geändert: ", "What was changed: ") + cmp["note"])
+    names = {"before": T("Vorher", "Before"), "after": T("Nachher", "After")}
+    lb, la = cmp["long"].get("before"), cmp["long"].get("after")
+    for ph, s in (("before", lb), ("after", la)):
+        if s:
+            L.append("%s: %s – %s, %.1f h, %d %s" % (names[ph], _day(s["first"]), _day(s["last"]), s["hours"],
+                                                      s["n"], T("Messpunkte", "points")))
+        else:
+            L.append(names[ph] + T(": noch keine Daten", ": no data yet"))
+    L.append("")
+    L.append(T("Alltag (Median je Laststufe)", "Everyday use (median per load level)"))
+    labels = {"idle": T("Leerlauf (<10 %)", "Idle (<10 %)"), "mid": T("Mittel (10–50 %)", "Medium (10–50 %)"),
+              "high": T("Hoch (>50 %)", "High (>50 %)")}
+    L.append("%-18s %15s %15s %8s" % ("", T("Vorher °C/U/min", "Before °C/rpm"),
+                                       T("Nachher °C/U/min", "After °C/rpm"), "Δ °C"))
+    for name, _lo, _hi in BUCKETS:
+        b = lb["buckets"][name] if lb else None
+        a = la["buckets"][name] if la else None
+        few = (b and b["n"] < MIN_POINTS) or (a and a["n"] < MIN_POINTS)
+        cell = lambda x: "%s / %s" % (_f(x["temp"]), _f(x["fan"], "%.0f")) if x else "–"
+        delta = T("zu wenig Daten", "not enough data") if few else _d(b and b["temp"], a and a["temp"])
+        L.append("%-18s %15s %15s %8s" % (labels[name], cell(b), cell(a), delta))
+    L.append("%-18s %15s %15s %8s" % (T("Drosselung s/h", "Throttling s/h"),
+                                       _f(lb and lb["throttle_s_per_h"]), _f(la and la["throttle_s_per_h"]),
+                                       _d(lb and lb["throttle_s_per_h"], la and la["throttle_s_per_h"])))
+    tb, ta = cmp["test"].get("before"), cmp["test"].get("after")
+    L.append("")
+    L.append(T("Fester Test (3 min Leerlauf, 10 min Volllast, 5 min Abkühlen)",
+               "Fixed test (3 min idle, 10 min full load, 5 min cool-down)"))
+    rows = [(T("Leerlauf °C", "Idle °C"), "idle_temp", "%.1f"), (T("Volllast °C", "Full load °C"), "load_temp", "%.1f"),
+            (T("Maximum °C", "Maximum °C"), "max_temp", "%.1f"), (T("Takt unter Last MHz", "Clock under load MHz"),
+                                                                 "load_mhz", "%.0f"),
+            (T("Drosselung s", "Throttling s"), "throttle_s", "%.1f"),
+            (T("Abkühlen auf 50 °C s", "Cool-down to 50 °C s"), "cooldown_s", "%.0f")]
+    L.append("%-22s %10s %10s %8s" % ("", names["before"], names["after"], "Δ"))
+    for label, key, fmt in rows:
+        b, a = tb and tb[key], ta and ta[key]
+        L.append("%-22s %10s %10s %8s" % (label, _f(b, fmt), _f(a, fmt), _d(b, a)))
+    L.append("")
+    L.append(T("Hinweise", "Notes"))
+    L.append("- " + T("Raumtemperatur wird nicht gemessen – möglichst bei ähnlicher Raumtemperatur vergleichen.",
+                      "Room temperature is not measured – compare at a similar room temperature if possible."))
+    for ph, s in (("before", lb), ("after", la)):
+        if s and s["battery_share"] > 0.2:
+            L.append("- %s: %.0f %% %s" % (names[ph], s["battery_share"] * 100,
+                                           T("der Zeit im Akkubetrieb (andere Energieeinstellungen).",
+                                             "of the time on battery (different power settings).")))
+    if lb and la and min(lb["hours"], la["hours"]) > 0 and max(lb["hours"], la["hours"]) > 2 * min(lb["hours"],
+                                                                                                 la["hours"]):
+        L.append("- " + T("Die Phasen sind sehr unterschiedlich lang.", "The phases differ a lot in length."))
+    for ph, t in (("before", tb), ("after", ta)):
+        if not t:
+            L.append("- %s: %s" % (names[ph], T("fester Test fehlt.", "fixed test missing.")))
+    return "\n".join(L) + "\n"

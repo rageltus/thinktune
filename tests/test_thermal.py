@@ -131,5 +131,112 @@ class TestStateAndRecorder(ThermalCase):
         self.assertEqual(rows[0]["temp_c"], 45.0)
 
 
+
+def long_rows(n, temp, load, start=0, step=15, fan=2000.0, throttle=0, ac=1):
+    return [{"ts": start + i * step, "temp_c": temp, "fan_rpm": fan, "load_pct": load, "mhz": 1800.0,
+             "throttle_ms": throttle, "ac": ac} for i in range(n)]
+
+
+def fixed_test_rows(idle=45.0, peak=80.0, t0=0):
+    rows = []
+    for k in range(180):
+        rows.append({"ts": t0 + k, "temp_c": idle, "stage": "idle", "mhz": 800.0, "throttle_ms": 0})
+    for k in range(600):
+        temp = idle + (peak - idle) * min(k, 60) / 60
+        rows.append({"ts": t0 + 180 + k, "temp_c": temp, "stage": "load", "mhz": 2500.0, "throttle_ms": k * 10})
+    for k in range(300):
+        rows.append({"ts": t0 + 780 + k, "temp_c": peak - 35 * k / 300, "stage": "cool", "mhz": 800.0,
+                     "throttle_ms": 5990})
+    return rows
+
+
+class TestAnalysis(ThermalCase):
+    def tearDown(self):
+        from thinktune import i18n
+        i18n.LANG = "en"
+        super().tearDown()
+
+    def test_buckets_median(self):
+        rows = long_rows(10, 40.0, 5) + long_rows(10, 42.0, 5, start=150) + long_rows(10, 44.0, 5, start=300)
+        rows += long_rows(5, 60.0, 30, start=450)
+        s = thermal.summarize_long(rows)
+        self.assertEqual(s["buckets"]["idle"]["temp"], 42.0)
+        self.assertEqual(s["buckets"]["idle"]["n"], 30)
+        self.assertEqual(s["buckets"]["mid"]["n"], 5)
+        self.assertEqual(s["buckets"]["high"]["n"], 0)
+        self.assertIsNone(s["buckets"]["high"]["temp"])
+
+    def test_throttle_reset_not_negative(self):
+        rows = long_rows(241, 50.0, 20)              # 0 .. 3600 s
+        for i, r in enumerate(rows):
+            r["throttle_ms"] = 0 if i < 60 else 1000 if i < 120 else 3000 if i < 180 else 500 if i < 200 else 1500
+        s = thermal.summarize_long(rows)
+        self.assertAlmostEqual(s["hours"], 1.0)
+        self.assertAlmostEqual(s["throttle_s_per_h"], 4.0)
+
+    def test_exclude_test_ranges(self):
+        rows = long_rows(40, 45.0, 5)
+        s = thermal.summarize_long(rows, exclude=[(0, 15 * 9)])
+        self.assertEqual(s["buckets"]["idle"]["n"], 30)
+
+    def test_summarize_test(self):
+        s = thermal.summarize_test(fixed_test_rows())
+        self.assertEqual(s["idle_temp"], 45.0)
+        self.assertEqual(s["load_temp"], 80.0)
+        self.assertEqual(s["max_temp"], 80.0)
+        self.assertEqual(s["load_mhz"], 2500.0)
+        self.assertAlmostEqual(s["throttle_s"], 5.99)
+        self.assertEqual(s["cooldown_s"], 258)
+
+    def test_summarize_test_empty(self):
+        s = thermal.summarize_test([])
+        self.assertIsNone(s["load_temp"])
+        self.assertIsNone(s["cooldown_s"])
+
+    def _both(self):
+        thermal.set_note("Lüfter gereinigt")
+        for ph, t in (("before", 48.0), ("after", 41.0)):
+            for r in long_rows(30, t, 5, start=1000):
+                thermal.append(ph, "long", r)
+            for r in fixed_test_rows(peak=80.0 if ph == "before" else 72.0, t0=5000):
+                thermal.append(ph, "test", r)
+
+    def test_report_both_languages(self):
+        from thinktune import i18n
+        self._both()
+        i18n.LANG = "de"
+        de = thermal.report_text(thermal.compare())
+        self.assertIn("Leerlauf", de)
+        self.assertIn("Lüfter gereinigt", de)
+        self.assertIn("-7.0", de)
+        self.assertIn("-8.0", de)                       # Test: Volllast 80 -> 72
+        i18n.LANG = "en"
+        en = thermal.report_text(thermal.compare())
+        self.assertIn("Idle", en)
+        self.assertIn("-7.0", en)
+
+    def test_report_missing_after(self):
+        from thinktune import i18n
+        for r in long_rows(30, 48.0, 5):
+            thermal.append("before", "long", r)
+        i18n.LANG = "de"
+        self.assertIn("Nachher: noch keine Daten", thermal.report_text(thermal.compare()))
+        i18n.LANG = "en"
+        self.assertIn("After: no data yet", thermal.report_text(thermal.compare()))
+
+    def test_report_not_enough_data(self):
+        from thinktune import i18n
+        self._both()
+        i18n.LANG = "en"
+        self.assertIn("not enough data", thermal.report_text(thermal.compare()))   # mid/high leer
+
+    def test_battery_note(self):
+        from thinktune import i18n
+        for r in long_rows(30, 48.0, 5, ac=0):
+            thermal.append("before", "long", r)
+        i18n.LANG = "en"
+        self.assertIn("on battery", thermal.report_text(thermal.compare()))
+
+
 if __name__ == "__main__":
     unittest.main()
