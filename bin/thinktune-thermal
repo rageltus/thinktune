@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+import os, sys
+here = os.path.dirname(os.path.realpath(__file__))
+for p in (os.path.join(here, ".."), os.path.expanduser("~/.local/share/thinktune"), "/usr/share/thinktune"):
+    if os.path.isdir(os.path.join(p, "thinktune")):
+        sys.path.insert(0, p)
+        break
+from thinktune.thermal_cli import main
+sys.exit(main(sys.argv[1:]))

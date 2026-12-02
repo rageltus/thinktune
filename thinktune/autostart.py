@@ -44,25 +44,44 @@ def set_tray_autostart(on, exe=None):
         f.write(desktop_text(exe or launcher(), on))
 
 
-def acquire():
-    """Fuer die Tray-Instanz: True, wenn noch keine andere laeuft (Lock bleibt bis Prozessende)."""
+_others = {}        # weitere Locks (z. B. "thermal-record") dieses Prozesses
+
+
+def _lock_path(name):
+    return LOCK if name == "tray" else os.path.join(os.path.dirname(LOCK), "thinktune-%s.lock" % name)
+
+
+def acquire(name="tray"):
+    """Einzelinstanz: True, wenn noch kein anderer Prozess diesen Lock haelt (bleibt bis Prozessende)."""
     global _held
-    os.makedirs(os.path.dirname(LOCK), exist_ok=True)
-    fd = open(LOCK, "w")
+    if (name == "tray" and _held is not None) or name in _others:
+        return True
+    p = _lock_path(name)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    fd = open(p, "w")
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         fd.close()
         return False
-    _held = fd
+    if name == "tray":
+        _held = fd
+    else:
+        _others[name] = fd
     return True
 
 
-def tray_running():
-    if _held is not None:
+def release(name):
+    fd = _others.pop(name, None)
+    if fd:
+        fd.close()
+
+
+def running(name="tray"):
+    if (name == "tray" and _held is not None) or name in _others:
         return True
     try:
-        fd = open(LOCK, "a")
+        fd = open(_lock_path(name), "a")
     except OSError:             # kein Lock-Verzeichnis/-Datei -> keine Instanz
         return False
     with fd:
@@ -72,6 +91,10 @@ def tray_running():
             return True
         fcntl.flock(fd, fcntl.LOCK_UN)
     return False
+
+
+def tray_running():
+    return running("tray")
 
 
 def start_tray(argv0=None):

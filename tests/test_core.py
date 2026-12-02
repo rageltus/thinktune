@@ -296,5 +296,32 @@ print(len(calls))
         self.assertEqual(out, "1")
 
 
+
+class TestInstallKeepsData(unittest.TestCase):
+    """install.sh/uninstall.sh duerfen nur den Programmordner loeschen, nie Nutzerdaten in ~/.local/share/thinktune."""
+
+    def run_script(self, name, home):
+        import subprocess
+        env = dict(os.environ, HOME=home, THINKTUNE_LANG="en", DISPLAY="", WAYLAND_DISPLAY="", THINKTUNE_TEST="1")
+        return subprocess.run(["bash", os.path.join(ROOT, name)], env=env, capture_output=True, text=True,
+                              timeout=60)
+
+    def test_install_and_uninstall_keep_user_data(self):
+        with tempfile.TemporaryDirectory() as home:
+            data = os.path.join(home, ".local", "share", "thinktune")
+            write(os.path.join(data, "battery-history.csv"), "date,full\n")
+            write(os.path.join(data, "thermal", "before-long.csv"), "ts\n1\n")
+            r = self.run_script("install.sh", home)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertTrue(os.path.exists(os.path.join(data, "thinktune", "thermal.py")))
+            self.assertTrue(os.path.exists(os.path.join(data, "battery-history.csv")))
+            self.assertTrue(os.path.exists(os.path.join(data, "thermal", "before-long.csv")))
+            self.run_script("uninstall.sh", home)
+            self.assertFalse(os.path.exists(os.path.join(data, "thinktune")))
+            self.assertFalse(os.path.exists(os.path.join(home, ".local", "bin", "thinktune-thermal")))
+            self.assertTrue(os.path.exists(os.path.join(data, "battery-history.csv")))
+            self.assertTrue(os.path.exists(os.path.join(data, "thermal", "before-long.csv")))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -181,9 +181,18 @@ class Recorder:
 
 
 _recorder = Recorder()
+_lock_held = False
+RECORD_LOCK = "thermal-record"
 
 
 def tick():
+    """Ein Langzeit-Takt – schreibt nur, wenn dieser Prozess der einzige Aufzeichner ist."""
+    global _lock_held
+    if not _lock_held:
+        from . import autostart
+        _lock_held = autostart.acquire(RECORD_LOCK)
+        if not _lock_held:
+            return False
     return _recorder.tick()
 
 

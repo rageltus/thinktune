@@ -334,5 +334,85 @@ class TestDraw(ThermalCase):
         self.assertEqual(len(pts), 1080)
 
 
+
+class TestCliAndLock(ThermalCase):
+    def setUp(self):
+        super().setUp()
+        from thinktune import autostart
+        self.old_lock = autostart.LOCK
+        autostart.LOCK = os.path.join(self.tmp.name, "run", "thinktune-tray.lock")
+        thermal._lock_held = False
+
+    def tearDown(self):
+        from thinktune import autostart
+        autostart.release("thermal-record")
+        autostart.LOCK = self.old_lock
+        thermal._lock_held = False
+        super().tearDown()
+
+    def run_cli(self, *args):
+        import contextlib, io
+        from thinktune import thermal_cli
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            try:
+                rc = thermal_cli.main(list(args))
+            except SystemExit as e:
+                rc = e.code
+        return rc, out.getvalue()
+
+    def test_cli_start_status_stop(self):
+        rc, _o = self.run_cli("start", "before", "--days", "2", "--note", "Lüfter gereinigt")
+        self.assertEqual(rc, 0)
+        st = thermal.load_state()
+        self.assertEqual(st["phase"], "before")
+        self.assertEqual(st["until"] - st["started"], 2 * 86400)
+        rc, out = self.run_cli("status")
+        self.assertEqual(rc, 0)
+        self.assertIn("before", out)
+        self.assertIn("Lüfter gereinigt", out)
+        rc, _o = self.run_cli("stop")
+        self.assertEqual(rc, 0)
+        self.assertIsNone(thermal.load_state()["phase"])
+
+    def test_cli_days_range(self):
+        self.assertEqual(self.run_cli("start", "before", "--days", "0")[0], 2)
+        self.assertEqual(self.run_cli("start", "before", "--days", "15")[0], 2)
+        self.assertIsNone(thermal.load_state()["phase"])
+
+    def test_cli_report_png(self):
+        for r in long_rows(30, 48.0, 5):
+            thermal.append("before", "long", r)
+        png = os.path.join(self.tmp.name, "f.png")
+        rc, out = self.run_cli("report", "--png", png)
+        self.assertEqual(rc, 0)
+        with open(png, "rb") as f:
+            self.assertEqual(f.read(4), b"\x89PNG")
+        self.assertIn("48.0", out)
+
+    def test_single_writer(self):
+        import subprocess, time
+        from thinktune import autostart
+        code = ("import sys, time; sys.path.insert(0, %r)\n"
+                "from thinktune import autostart\n"
+                "autostart.LOCK = %r\n"
+                "print(autostart.acquire('thermal-record'), flush=True)\n"
+                "time.sleep(5)\n" % (ROOT, autostart.LOCK))
+        holder = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
+        try:
+            self.assertEqual(holder.stdout.readline().strip(), "True")
+            self.assertTrue(autostart.running("thermal-record"))
+            thermal.start_phase("before")
+            thermal.tick()
+            time.sleep(0.05)
+            self.assertFalse(thermal.tick())
+            self.assertFalse(os.path.exists(thermal.path("before", "long")))
+            rc, _o = self.run_cli("record", "--once")
+            self.assertEqual(rc, 1)
+        finally:
+            holder.kill()
+            holder.wait()
+
+
 if __name__ == "__main__":
     unittest.main()

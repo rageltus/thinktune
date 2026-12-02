@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+**New**
+- Thermal comparison before/after: long-term recording per phase (panel icon, every 15 s), fixed 18-minute load test, comparison per load level, text report and chart. Command-line script `thinktune-thermal`.
+
+**Fixes**
+- `install.sh` / `uninstall.sh` no longer delete measurement data in `~/.local/share/thinktune` (battery history was wiped on every reinstall).
+
 ## 0.2.1
 
 **Fixes**

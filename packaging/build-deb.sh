@@ -12,6 +12,7 @@ install -d "$ROOT/DEBIAN" "$ROOT/usr/bin" "$ROOT/usr/share/thinktune" "$ROOT/usr
 cp -r "$HERE/thinktune" "$ROOT/usr/share/thinktune/"
 find "$ROOT" -name __pycache__ -prune -exec rm -rf {} +
 install -m 755 "$HERE/bin/thinktune" "$ROOT/usr/bin/thinktune"
+install -m 755 "$HERE/bin/thinktune-thermal" "$ROOT/usr/bin/thinktune-thermal"
 install -m 644 "$HERE/LICENSE" "$ROOT/usr/share/doc/thinktune/copyright"
 install -m 644 "$HERE/README.md" "$ROOT/usr/share/doc/thinktune/README.md"
 

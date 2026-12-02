@@ -20,6 +20,7 @@ xvfb-run -a python3 -m unittest tests.test_gui   # baut jede Seite in DE und EN 
 shellcheck -S error install.sh uninstall.sh setup.sh packaging/build-deb.sh
 bash packaging/build-deb.sh                      # -> dist/thinktune_<ver>_all.deb (dist/ ist gitignored)
 bin/thinktune [--page NAME] [--tray] [--apply] [--version]
+bin/thinktune-thermal status                     # Temperaturvergleich im Terminal (start/stop/test/report)
 THINKTUNE_LANG=en bin/thinktune                  # Sprache erzwingen
 ```
 Abhängigkeiten zum Testen: `python3-gi python3-gi-cairo gir1.2-gtk-3.0 xvfb`. Ohne `python3-gi-cairo`
@@ -43,6 +44,7 @@ CI: `.github/workflows/ci.yml` (Tests, GUI-Test unter xvfb, shellcheck, .deb als
 | `backupcfg.py` | Export/Import JSON (TLP, TrackPoint, gsettings-Schemas, Profil); `validate` gegen Shell-Injection; Ladeschwellen auf lokalen Akku umbenennen |
 | `secstat.py` | Nur lesend: UEFI, Secure Boot, LUKS, TPM, Firewall, Auto-Updates, Bildschirmsperre, Swap |
 | `trackpoint.py` | xinput/libinput, Konfig `~/.config/thinktune/trackpoint.json`; `watch()` setzt Werte nach Maus-/Touchpad-gsettings-Änderung neu (Cinnamon überschreibt sonst den TrackPoint), läuft in Tray und App |
+| `thermal_cli.py` | Skript `bin/thinktune-thermal`: `start before|after [--days 1–14] [--note]`, `stop`, `record`, `test before|after [--allow-battery]`, `status`, `report [--png]`; nur ein Aufzeichner (Lock `thermal-record` über `autostart.acquire(name)`) |
 | `i18n.py`, `strings.py` | Übersetzung, siehe unten |
 
 | UI | Seite |
@@ -62,6 +64,7 @@ Seiten ohne eigenen ScrolledWindow werden in `app.py` eingewickelt (Liste dort p
   Neue Texte: `T("Deutsch", "English")` direkt im Code. Test prüft: alle `_()`-Schlüssel in TABLE, `T` immer 2 Argumente.
 - **Nie `_` als Parametername** (`lambda *_`, `for x, _ in …`) – überdeckt die Übersetzungsfunktion. Stattdessen `*_a`, `_unused`. Test prüft das.
 - In `ui_battery.py` heißt tlpconf `TLP` (nicht `T`, Kollision mit i18n).
+- `install.sh`/`uninstall.sh` löschen nur `~/.local/share/thinktune/thinktune` (Programm), nie die Messdaten daneben. Mit `THINKTUNE_TEST=1` kein `pkill`/Tray-Start (für Tests).
 - `i18n.LANG` wird beim Import festgelegt; Code muss `i18n.LANG` zur Laufzeit lesen (nicht `from .i18n import LANG`), Tests setzen es direkt.
 - Root-Aktionen: Shell-Schnipsel mit Positionsargumenten (`"$1"`), Daten über Temp-Dateien, nie Werte in den Befehl interpolieren.
 - Distro-unabhängig: apt/dnf/pacman/zypper (`common.install_cmd`, `install.sh`, `setup.sh`); Auto-Updates nur Debian-Familie.

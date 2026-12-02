@@ -29,6 +29,18 @@ Everything in one place instead of config files. The UI is available in English 
 
 TLP changes are written **only as deviations from the defaults** to `/etc/tlp.d/99-thinktune.conf` (via `pkexec`, with a backup). Original files stay untouched.
 
+**Thermal comparison (before/after):** measure how well the device cools before and after a change – new thermal paste, a cleaned fan, a BIOS update, different power settings. Each phase (default 3 days) records temperature, fan speed, load, clock and throttling every 15 s while the panel icon runs; a fixed 18-minute test (3 min idle, 10 min full load, 5 min cool-down) gives a directly comparable curve. The result compares medians per load level and both test curves, as text and chart. All data stays local in `~/.local/share/thinktune/thermal/`.
+
+```bash
+thinktune-thermal start before --note "new thermal paste"   # long-term phase (panel icon records)
+thinktune-thermal test before                               # fixed test, plugged in, 18 min
+# … make the change …
+thinktune-thermal start after
+thinktune-thermal test after
+thinktune-thermal report --png comparison.png               # text report + chart
+thinktune-thermal status | stop | record
+```
+
 ## Installation
 Tested on Linux Mint (Debian/Ubuntu family). The installer detects apt, dnf, pacman and zypper; on Fedora, Arch and openSUSE ThinkTune is **still untested**.
 ```bash

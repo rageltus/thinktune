@@ -27,9 +27,11 @@ fi
 need_gtk || { echo "$(t "GTK 3 für Python fehlt weiterhin - bitte PyGObject/GTK3 manuell installieren." "GTK 3 for Python is still missing - please install PyGObject/GTK3 manually.")"; exit 1; }
 command -v tlp >/dev/null || echo "$(t "Hinweis: TLP ist nicht installiert (Paket tlp) - die Seiten Akku/Energie brauchen es." "Note: TLP is not installed (package tlp) - the Battery/Energy pages need it.")"
 
-rm -rf "$DEST"; mkdir -p "$DEST" "$HOME/.local/bin" "$HOME/.local/share/applications" "$HOME/.config/autostart"
+# nur den Programmordner ersetzen – Nutzerdaten (Akku-Verlauf, thermal/) in $DEST bleiben erhalten
+rm -rf "$DEST/thinktune"; mkdir -p "$DEST" "$HOME/.local/bin" "$HOME/.local/share/applications" "$HOME/.config/autostart"
 cp -r "$HERE/thinktune" "$DEST/"
 install -m 755 "$HERE/bin/thinktune" "$HOME/.local/bin/thinktune"
+install -m 755 "$HERE/bin/thinktune-thermal" "$HOME/.local/bin/thinktune-thermal"
 find "$DEST" -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
 
 cat > "$HOME/.local/share/applications/thinktune.desktop" <<EOD
@@ -73,8 +75,8 @@ rm -f "$HOME/.local/bin/tlp-gui" "$HOME/.local/share/applications/tlp-gui.deskto
 update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "$(t "Hinweis: ~/.local/bin ist nicht im PATH - Start über das Menü oder" "Note: ~/.local/bin is not in PATH - start from the menu or") $HOME/.local/bin/thinktune";; esac
 # laufendes Symbol neu starten (neue Version), falls eingeschaltet
-pkill -f "thinktune --tray" 2>/dev/null || true
-if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && ! grep -q "Hidden=true" "$TRAY"; then
+[ -z "${THINKTUNE_TEST:-}" ] && { pkill -f "thinktune --tray" 2>/dev/null || true; }
+if [ -z "${THINKTUNE_TEST:-}" ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && ! grep -q "Hidden=true" "$TRAY"; then
   sleep 1; setsid "$HOME/.local/bin/thinktune" --tray >/dev/null 2>&1 < /dev/null &
 fi
 echo "$(t "ThinkTune installiert. Startmenü -> ThinkTune   (oder: thinktune)" "ThinkTune installed. Start menu -> ThinkTune   (or: thinktune)")"
