@@ -1,0 +1,76 @@
+# ThinkTune – Arbeitsnotizen für Claude Code
+
+GTK-3-Einstellungswerkzeug für ThinkPads unter Linux (Python 3, PyGObject). Oberfläche Deutsch/Englisch.
+Repo: https://github.com/rageltus/thinktune · Lizenz MIT · Version in `thinktune/__init__.py` (aktuell 0.2.1; Release: Tag `vX.Y.Z` pushen → CI baut .deb und legt GitHub-Release mit Abschnitt aus `CHANGELOG.md` an).
+
+## Zusammenarbeit
+- Antworten auf **Deutsch**, knapp, Tabellen bevorzugt, immer den pragmatischen Weg nennen, Datenschutz beachten.
+- Entwicklungsgerät: ThinkPad 13 Gen 1 (20GJ), Linux Mint 22.3 Cinnamon, **X11**. Akku heißt `BAT1`
+  (Design 42 Wh, ca. 65 % Restkapazität). Fingerprint-Sensor intern (VFS5011) unter Linux unbrauchbar.
+- Skripte laufen **ohne sudo**; Root-Aktionen nur über `pkexec` (ein Passwortdialog pro Aktion).
+- Nichts installieren, was nicht aus den Distributions-Repos kommt (keine PPAs, kein Flatpak – bewusst verworfen).
+- `ThinkPad` ist eine Lenovo-Marke → nicht in den Programmnamen; README-Hinweis „Not affiliated" bleibt.
+
+## Befehle
+Vor jeder Änderung laufende ThinkTune-Prozesse beenden (App, `--tray`) – nicht mit `pkill -f thinktune` (trifft die eigene Shell).
+
+```bash
+python3 -m unittest discover -s tests            # Logik-Tests (ohne GTK, überspringen GUI-Test)
+xvfb-run -a python3 -m unittest tests.test_gui   # baut jede Seite in DE und EN – NUR unter xvfb, nie auf dem echten Display
+shellcheck -S error install.sh uninstall.sh setup.sh packaging/build-deb.sh
+bash packaging/build-deb.sh                      # -> dist/thinktune_<ver>_all.deb (dist/ ist gitignored)
+bin/thinktune [--page NAME] [--tray] [--apply] [--version]
+THINKTUNE_LANG=en bin/thinktune                  # Sprache erzwingen
+```
+Abhängigkeiten zum Testen: `python3-gi python3-gi-cairo gir1.2-gtk-3.0 xvfb`. Ohne `python3-gi-cairo`
+zeichnen die Diagramme nicht (Fehler „foreign struct converter for cairo.Context").
+CI: `.github/workflows/ci.yml` (Tests, GUI-Test unter xvfb, shellcheck, .deb als Artefakt).
+
+## Aufbau
+**Regel:** Logik in GTK-freien Modulen (testbar), Oberfläche in `ui_*.py`.
+
+| Modul (ohne GTK) | Inhalt |
+|---|---|
+| `tlpconf.py` | TLP lesen (defaults → /etc/tlp.conf → /etc/tlp.d/*), nur Abweichungen schreiben nach `/etc/tlp.d/99-thinktune.conf` (bzw. Altlast `99-thinkpad13.conf`, falls vorhanden). `render_overrides`, `merged_overrides`, `set_params`, `INSTALL_SNIPPET` |
+| `sysinfo.py` | /sys, /proc: Akku (Wh, Watt, `verdict`), Temperatur, Lüfter, CPU-/Prozess-Zeiten, Interrupts. Pfade (`PS`, `PROC` …) als Modulvariablen für Tests |
+| `fanctl.py` | thinkfan: Profile quiet/balanced/cool, `make_conf`, `APPLY_SNIPPET`, `OFF_SNIPPET` |
+| `autostart.py` | Panel-Symbol: Autostart-Eintrag (`Hidden=true` statt Löschen = Abwahl bleibt), Einzelinstanz per Lock in `$XDG_RUNTIME_DIR`, `start_tray` |
+| `profiles.py` | Ein-Klick-Profile (TLP + Lüfter in **einem** pkexec-Aufruf via `build_script`), Zustand in `~/.config/thinktune/state.json` |
+| `history.py` | Akku-Gesundheit 1×/Tag nach `~/.local/share/thinktune/battery-history.csv` |
+| `sleeplog.py` | Standby: mem_sleep, Wakeup-Geräte, systemd-sleep-Hook (`/usr/lib/systemd/system-sleep/thinktune` → `/var/log/thinktune-sleep.log`), Auswertung |
+| `backupcfg.py` | Export/Import JSON (TLP, TrackPoint, gsettings-Schemas, Profil); `validate` gegen Shell-Injection; Ladeschwellen auf lokalen Akku umbenennen |
+| `secstat.py` | Nur lesend: UEFI, Secure Boot, LUKS, TPM, Firewall, Auto-Updates, Bildschirmsperre, Swap |
+| `trackpoint.py` | xinput/libinput, Konfig `~/.config/thinktune/trackpoint.json`; `watch()` setzt Werte nach Maus-/Touchpad-gsettings-Änderung neu (Cinnamon überschreibt sonst den TrackPoint), läuft in Tray und App |
+| `i18n.py`, `strings.py` | Übersetzung, siehe unten |
+
+| UI | Seite |
+|---|---|
+| `app.py` | `build_window`: Fenster, gruppierte Seitenleiste (`groups`: Übersicht/Energie/Eingabe/System/Hilfe; interne Namen = `--page`), `--apply` (Autostart: TrackPoint + Akku-Verlauf), `--tray` |
+| `ui_system`, `ui_monitor`, `ui_profiles`, `ui_thinkpad`, `ui_fan`, `ui_battery`, `ui_energy`, `ui_trackpoint`, `ui_touchpad`, `ui_gestures`, `ui_sleep`, `ui_disk`, `ui_backup`, `ui_security`, `ui_firmware`, `ui_dualboot`, `ui_wartung` | je eine Seite (17) |
+| `tray.py` | Panel-Symbol: XApp.StatusIcon → AyatanaAppIndicator3 → Gtk.StatusIcon |
+| `widgets.py` | `Chart` (Cairo-Liniendiagramm) |
+| `common.py` | `page`, `heading`, `dim`, `msg`, `run_async`, `textview`, Distro-Erkennung, `install_cmd` |
+
+Eine Seite, die beim Aufbau wirft, wird in `app.py` als „Fehler: …" angezeigt statt die App zu beenden.
+Seiten ohne eigenen ScrolledWindow werden in `app.py` eingewickelt (Liste dort pflegen).
+
+## Konventionen
+- **Jede Änderung passt die Doku mit an:** `README.md` (Nutzersicht), `CLAUDE.md` und `CHANGELOG.md` (`## Unreleased`) im selben Commit wie der Code.
+- **Übersetzung:** Alte Texte: `_("ascii-deutscher Schlüssel")` + Eintrag in `strings.py` `(Schlüssel, Deutsch, Englisch)`.
+  Neue Texte: `T("Deutsch", "English")` direkt im Code. Test prüft: alle `_()`-Schlüssel in TABLE, `T` immer 2 Argumente.
+- **Nie `_` als Parametername** (`lambda *_`, `for x, _ in …`) – überdeckt die Übersetzungsfunktion. Stattdessen `*_a`, `_unused`. Test prüft das.
+- In `ui_battery.py` heißt tlpconf `TLP` (nicht `T`, Kollision mit i18n).
+- `i18n.LANG` wird beim Import festgelegt; Code muss `i18n.LANG` zur Laufzeit lesen (nicht `from .i18n import LANG`), Tests setzen es direkt.
+- Root-Aktionen: Shell-Schnipsel mit Positionsargumenten (`"$1"`), Daten über Temp-Dateien, nie Werte in den Befehl interpolieren.
+- Distro-unabhängig: apt/dnf/pacman/zypper (`common.install_cmd`, `install.sh`, `setup.sh`); Auto-Updates nur Debian-Familie.
+- Shell-Skripte zweisprachig über `t "de" "en"`; vor Commit `bash -n` + shellcheck.
+
+## Stand / offen
+| Thema | Stand |
+|---|---|
+| Am Gerät | 0.2.0 per `install.sh` installiert, startet und läuft (Rückmeldung 02.12.2026). Einzelne Seiten noch nicht systematisch am Gerät durchgetestet |
+| Ungetestet am Gerät | pkexec-Abläufe (Profile, Lüfter, Standby-Hook, Import), thinkfan-Einrichtung, Tray unter Cinnamon (XApp), Firmware-Update im Terminal |
+| GitHub | Repo angelegt; erster Push über `~/claude_scripteLinux/41-github-push.sh` (Token mit Contents + Workflows) |
+| `ui_wartung.py` | eigene `TEXT_DE`/`TEXT_EN`, ThinkPad-13-spezifisch (Teile, Schrauben, HMM-Seiten) |
+| Ideen | README-Screenshots, GitHub-Release mit .deb, Fedora/Arch real testen, Wayland-Alternative für TrackPoint |
+| Verwandt | Tray-Icons von KeePassXC/Synology Drive passend zu hellem/dunklem Theme (separates Skript `42-tray-icons.sh`, nicht Teil von ThinkTune) |
