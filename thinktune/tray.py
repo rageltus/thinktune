@@ -48,6 +48,8 @@ class Tray:
             self.icon.connect("popup-menu", lambda i, b, t: self.menu.popup(None, None, None, None, b, t))
             self.icon.connect("activate", lambda *_a: self.open_app())
         history.record()
+        from . import trackpoint
+        trackpoint.watch()          # TrackPoint nach Touchpad-/Maus-Aenderungen wiederherstellen
         self.update()
         GLib.timeout_add_seconds(5, self.update)
 

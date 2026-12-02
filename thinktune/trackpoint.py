@@ -52,3 +52,38 @@ def apply(c):
     else:
         prop(dev, "libinput Scroll Method Enabled", 0, 0, 0)
     return True
+
+
+# Cinnamon/GNOME setzen bei jeder Aenderung an Maus- oder Touchpad-Einstellungen ihre Maus-Werte
+# auf ALLE Zeigegeraete – auch den TrackPoint. Deshalb danach die eigenen Werte erneut setzen.
+WATCH_SCHEMAS = ["org.cinnamon.desktop.peripherals.mouse", "org.cinnamon.desktop.peripherals.touchpad",
+                 "org.gnome.desktop.peripherals.mouse", "org.gnome.desktop.peripherals.touchpad"]
+DELAY_MS = 700          # dem Settings-Daemon Zeit lassen, seine Werte zuerst zu setzen
+
+_watch = {"settings": [], "pending": None}
+
+
+def watch():
+    """Ab jetzt nach Maus-/Touchpad-Aenderungen die TrackPoint-Werte erneut anwenden.
+    Braucht eine laufende GLib-Hauptschleife (App oder Panel-Symbol). Liefert die Anzahl ueberwachter Schemas."""
+    if _watch["settings"]:
+        return len(_watch["settings"])
+    from gi.repository import Gio, GLib
+
+    def fire():
+        _watch["pending"] = None
+        apply(load())
+        return False
+
+    def changed(*_a):
+        if _watch["pending"]:
+            GLib.source_remove(_watch["pending"])
+        _watch["pending"] = GLib.timeout_add(DELAY_MS, fire)
+
+    src = Gio.SettingsSchemaSource.get_default()
+    for name in WATCH_SCHEMAS:
+        if src and src.lookup(name, True):
+            s = Gio.Settings.new(name)
+            s.connect("changed", changed)
+            _watch["settings"].append(s)        # Referenz halten, sonst kein Signal
+    return len(_watch["settings"])

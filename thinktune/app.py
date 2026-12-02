@@ -135,7 +135,8 @@ def main(argv):
     win = build_window(argv)
     win.connect("destroy", Gtk.main_quit)
     win.show_all()
-    from . import autostart
+    from . import autostart, trackpoint
+    trackpoint.watch()              # falls das Panel-Symbol nicht laeuft
     if autostart.tray_enabled():    # Symbol nachstarten, falls es beendet wurde
         autostart.start_tray(sys.argv[0])
     Gtk.main()

@@ -258,5 +258,43 @@ class TestAutostart(unittest.TestCase):
         self.assertFalse(autostart.tray_running())
 
 
+class TestTrackpointWatch(unittest.TestCase):
+    """Touchpad-Aenderung darf den TrackPoint nicht zuruecksetzen: watch() wendet danach erneut an.
+    Laeuft in eigenem Prozess mit GSETTINGS_BACKEND=memory – echte Einstellungen bleiben unberuehrt."""
+    CODE = r"""
+import sys; sys.path.insert(0, sys.argv[1])
+from gi.repository import Gio, GLib
+from thinktune import trackpoint as tp
+src = Gio.SettingsSchemaSource.get_default()
+names = [n for n in tp.WATCH_SCHEMAS if src and src.lookup(n, True) and n.endswith("touchpad")]
+if not names:
+    print("SKIP"); sys.exit(0)
+calls = []
+tp.apply = lambda c: calls.append(c) or True
+tp.DELAY_MS = 50
+tp.watch()
+s = Gio.Settings.new(names[0])
+loop = GLib.MainLoop()
+GLib.idle_add(lambda: s.set_double("speed", 0.5 if s.get_double("speed") != 0.5 else 0.1) and False)
+GLib.idle_add(lambda: s.set_double("speed", 0.3) and False)        # zweite Aenderung: nur ein Aufruf
+GLib.timeout_add(600, loop.quit)
+loop.run()
+print(len(calls))
+"""
+
+    def test_reapply_after_touchpad_change(self):
+        import subprocess
+        try:
+            import gi  # noqa: F401
+        except ImportError:
+            self.skipTest("PyGObject fehlt")
+        env = dict(os.environ, GSETTINGS_BACKEND="memory")
+        out = subprocess.run([sys.executable, "-c", self.CODE, ROOT], capture_output=True, text=True,
+                             env=env, timeout=30).stdout.strip()
+        if out == "SKIP":
+            self.skipTest("kein Touchpad-Schema installiert")
+        self.assertEqual(out, "1")
+
+
 if __name__ == "__main__":
     unittest.main()

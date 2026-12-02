@@ -40,7 +40,7 @@ CI: `.github/workflows/ci.yml` (Tests, GUI-Test unter xvfb, shellcheck, .deb als
 | `sleeplog.py` | Standby: mem_sleep, Wakeup-Geräte, systemd-sleep-Hook (`/usr/lib/systemd/system-sleep/thinktune` → `/var/log/thinktune-sleep.log`), Auswertung |
 | `backupcfg.py` | Export/Import JSON (TLP, TrackPoint, gsettings-Schemas, Profil); `validate` gegen Shell-Injection; Ladeschwellen auf lokalen Akku umbenennen |
 | `secstat.py` | Nur lesend: UEFI, Secure Boot, LUKS, TPM, Firewall, Auto-Updates, Bildschirmsperre, Swap |
-| `trackpoint.py` | xinput/libinput, Konfig `~/.config/thinktune/trackpoint.json` |
+| `trackpoint.py` | xinput/libinput, Konfig `~/.config/thinktune/trackpoint.json`; `watch()` setzt Werte nach Maus-/Touchpad-gsettings-Änderung neu (Cinnamon überschreibt sonst den TrackPoint), läuft in Tray und App |
 | `i18n.py`, `strings.py` | Übersetzung, siehe unten |
 
 | UI | Seite |
