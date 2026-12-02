@@ -8,7 +8,8 @@ from . import sysinfo as S, profiles as P, history, autostart
 from .i18n import T
 from .ui_profiles import NAMES
 
-ICON = "preferences-system"
+# symbolisch = einfarbig; Panel faerbt es passend zum Theme (hell/dunkel) ein
+ICON = "preferences-system-symbolic"
 
 
 def make_icon():
