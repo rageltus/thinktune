@@ -298,5 +298,41 @@ class TestLoadAndFixedTest(ThermalCase):
         self.assertFalse(os.path.exists(thermal.path("after", "test")))
 
 
+
+class TestDraw(ThermalCase):
+    def test_draw_functions_no_crash(self):
+        import cairo
+        from thinktune import thermal_draw as D
+        surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 400, 200)
+        cr = cairo.Context(surf)
+        for groups in ([], [("Idle", None, None)], [("Idle", 48.0, 41.0), ("High", 81.0, None)]):
+            D.draw_bars(cr, 400, 200, groups)
+        for series in ([], [("Before", D.BEFORE, [])], [("Before", D.BEFORE, [(0, 45.0), (60, None), (120, 80.0)]),
+                                                       ("After", D.AFTER, [(0, 44.0), (1080, 46.0)])]):
+            D.draw_lines(cr, 400, 200, series)
+
+    def test_save_png(self):
+        import cairo
+        from thinktune import thermal_draw as D
+        for r in long_rows(30, 48.0, 5):
+            thermal.append("before", "long", r)
+        for r in fixed_test_rows():
+            thermal.append("before", "test", r)
+        out = os.path.join(self.tmp.name, "r.png")
+        D.save_png(out, thermal.compare())
+        with open(out, "rb") as f:
+            self.assertEqual(f.read(4), b"\x89PNG")
+        img = cairo.ImageSurface.create_from_png(out)
+        self.assertEqual((img.get_width(), img.get_height()), (900, 620))
+
+    def test_test_series(self):
+        from thinktune import thermal_draw as D
+        for r in fixed_test_rows(t0=5000):
+            thermal.append("after", "test", r)
+        pts = D.test_series("after")
+        self.assertEqual(pts[0], (0, 45.0))
+        self.assertEqual(len(pts), 1080)
+
+
 if __name__ == "__main__":
     unittest.main()
