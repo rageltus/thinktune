@@ -31,7 +31,8 @@ class TestPages(unittest.TestCase):
              ("ui_energy", "EnergyPage"), ("ui_trackpoint", "TrackpointPage"), ("ui_touchpad", "TouchpadPage"),
              ("ui_gestures", "GesturesPage"), ("ui_sleep", "SleepPage"), ("ui_disk", "DiskPage"),
              ("ui_backup", "BackupPage"), ("ui_security", "SecurityPage"), ("ui_firmware", "FirmwarePage"),
-             ("ui_dualboot", "DualBootPage"), ("ui_wartung", "WartungPage")]
+             ("ui_dualboot", "DualBootPage"), ("ui_wartung", "WartungPage"),
+             ("ui_thermal", "ThermalPage")]
 
     def pump(self, secs=0.3):
         end = GLib.get_monotonic_time() + int(secs * 1e6)
@@ -63,7 +64,7 @@ class TestPages(unittest.TestCase):
                 w.show_all()
                 self.pump(0.3)
                 self.assertEqual(w.stack.get_visible_child_name(), "fan")
-                self.assertEqual(len(w.sidebar_rows), 17)
+                self.assertEqual(len(w.sidebar_rows), 18)
                 for name, row in w.sidebar_rows.items():
                     page = w.stack.get_child_by_name(name)
                     self.assertNotIsInstance(page, Gtk.Label, name)   # Label = Seite ist beim Aufbau gescheitert
@@ -72,6 +73,39 @@ class TestPages(unittest.TestCase):
                 self.assertEqual(w.stack.get_visible_child_name(), "sleep")
                 w.destroy()
         i18n.LANG = "en"
+
+    def test_thermal_page_with_data(self):
+        import tempfile
+        sys.path.insert(0, os.path.join(ROOT, "tests"))
+        import test_thermal as tt
+        from thinktune import thermal, i18n
+        from thinktune.ui_thermal import ThermalPage
+        old = thermal.DIR
+        with tempfile.TemporaryDirectory() as d:
+            thermal.DIR = d
+            try:
+                for lang in ("de", "en"):
+                    i18n.LANG = lang
+                    for empty in (True, False):
+                        if not empty:
+                            thermal.start_phase("after", note="x")
+                            for ph in thermal.PHASES:
+                                for r in tt.long_rows(30, 45.0, 5):
+                                    thermal.append(ph, "long", r)
+                                for r in tt.fixed_test_rows():
+                                    thermal.append(ph, "test", r)
+                        w = Gtk.Window()
+                        p = ThermalPage()
+                        w.add(p)
+                        w.show_all()
+                        p.refresh()
+                        self.pump(0.2)
+                        if not empty:
+                            self.assertIn("x", p.note.get_text())
+                        w.destroy()
+            finally:
+                thermal.DIR = old
+                i18n.LANG = "en"
 
     def test_monitor_runs(self):
         from thinktune.ui_monitor import MonitorPage

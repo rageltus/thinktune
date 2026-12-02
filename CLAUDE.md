@@ -17,6 +17,8 @@ Vor jeder Änderung laufende ThinkTune-Prozesse beenden (App, `--tray`) – nich
 ```bash
 python3 -m unittest discover -s tests            # Logik-Tests (ohne GTK, überspringen GUI-Test)
 xvfb-run -a python3 -m unittest tests.test_gui   # baut jede Seite in DE und EN – NUR unter xvfb, nie auf dem echten Display
+# lokal ohne xvfb, unsichtbar (Broadway + eigene D-Bus-Sitzung, kein Panel-Symbol im echten Panel):
+broadwayd --address 127.0.0.1 --port 8099 :9 & dbus-run-session -- env GDK_BACKEND=broadway BROADWAY_DISPLAY=:9 DISPLAY= GSETTINGS_BACKEND=memory python3 -m unittest tests.test_gui; kill %1
 shellcheck -S error install.sh uninstall.sh setup.sh packaging/build-deb.sh
 bash packaging/build-deb.sh                      # -> dist/thinktune_<ver>_all.deb (dist/ ist gitignored)
 bin/thinktune [--page NAME] [--tray] [--apply] [--version]
@@ -49,8 +51,8 @@ CI: `.github/workflows/ci.yml` (Tests, GUI-Test unter xvfb, shellcheck, .deb als
 
 | UI | Seite |
 |---|---|
-| `app.py` | `build_window`: Fenster, gruppierte Seitenleiste (`groups`: Übersicht/Energie/Eingabe/System/Hilfe; interne Namen = `--page`), `--apply` (Autostart: TrackPoint + Akku-Verlauf), `--tray` |
-| `ui_system`, `ui_monitor`, `ui_profiles`, `ui_thinkpad`, `ui_fan`, `ui_battery`, `ui_energy`, `ui_trackpoint`, `ui_touchpad`, `ui_gestures`, `ui_sleep`, `ui_disk`, `ui_backup`, `ui_security`, `ui_firmware`, `ui_dualboot`, `ui_wartung` | je eine Seite (17) |
+| `app.py` | `build_window`: Fenster, gruppierte Seitenleiste (`groups`: Übersicht/Energie/Eingabe/System/Hilfe; `thermal` = Temperaturvergleich unter System; interne Namen = `--page`), `--apply` (Autostart: TrackPoint + Akku-Verlauf), `--tray` |
+| `ui_system`, `ui_monitor`, `ui_profiles`, `ui_thinkpad`, `ui_fan`, `ui_battery`, `ui_energy`, `ui_trackpoint`, `ui_touchpad`, `ui_gestures`, `ui_sleep`, `ui_disk`, `ui_backup`, `ui_security`, `ui_firmware`, `ui_dualboot`, `ui_wartung`, `ui_thermal` | je eine Seite (18) |
 | `tray.py` | Panel-Symbol: XApp.StatusIcon → AyatanaAppIndicator3 → Gtk.StatusIcon; alle 15 s `thermal.tick()` (Aufzeichnung Temperaturvergleich), Tooltip zeigt aktive Phase |
 | `widgets.py` | `Chart` (Cairo-Liniendiagramm) |
 | `common.py` | `page`, `heading`, `dim`, `msg`, `run_async`, `textview`, Distro-Erkennung, `install_cmd` |
