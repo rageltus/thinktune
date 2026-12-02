@@ -238,5 +238,65 @@ class TestAnalysis(ThermalCase):
         self.assertIn("on battery", thermal.report_text(thermal.compare()))
 
 
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    try:        # Zombie zaehlt als tot
+        with open("/proc/%d/stat" % pid) as f:
+            return f.read().split(")")[-1].split()[0] != "Z"
+    except OSError:
+        return False
+
+
+class TestLoadAndFixedTest(ThermalCase):
+    def test_load_children_die(self):
+        import time
+        procs = thermal.start_load(2)
+        self.assertEqual(len(procs), 2)
+        self.assertTrue(all(p.is_alive() for p in procs))
+        thermal.stop_load(procs)
+        time.sleep(0.5)
+        self.assertFalse(any(p.is_alive() for p in procs))
+
+    def test_load_child_exits_without_parent(self):
+        import subprocess, time
+        code = ("import os, sys; sys.path.insert(0, %r)\n"
+                "from thinktune import thermal\n"
+                "p = thermal.start_load(1)\n"
+                "print(p[0].pid, flush=True)\n"
+                "os._exit(0)\n" % ROOT)
+        out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=20).stdout
+        pid = int(out.split()[0])
+        for _i in range(50):
+            if not alive(pid):
+                break
+            time.sleep(0.1)
+        self.assertFalse(alive(pid), "load child %d survived its parent" % pid)
+
+    def test_run_test_short(self):
+        import multiprocessing
+        seen = []
+        ok = thermal.run_test("before", stages=[("idle", 1), ("load", 1), ("cool", 1)], interval=0.5,
+                              on_row=seen.append, allow_battery=True)
+        self.assertTrue(ok)
+        rows = thermal.read_rows("before", "test")
+        self.assertEqual({r["stage"] for r in rows}, {"idle", "load", "cool"})
+        self.assertEqual(len(seen), len(rows))
+        self.assertEqual(multiprocessing.active_children(), [])
+
+    def test_run_test_replaces_old_file(self):
+        thermal.append("before", "test", {"ts": 1, "temp_c": 99, "stage": "load"})
+        thermal.run_test("before", stages=[("idle", 1)], interval=0.5, allow_battery=True)
+        self.assertNotIn(99.0, [r["temp_c"] for r in thermal.read_rows("before", "test")])
+
+    def test_run_test_needs_ac(self):
+        sysinfo.on_ac = lambda: False
+        self.assertFalse(thermal.run_test("after", stages=[("idle", 1)], interval=0.5))
+        self.assertFalse(os.path.exists(thermal.path("after", "test")))
+
+
 if __name__ == "__main__":
     unittest.main()

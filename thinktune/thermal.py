@@ -1,7 +1,7 @@
 """Temperaturvergleich vorher/nachher (ohne GTK, testbar).
 Langzeitaufzeichnung je Phase (Panel-Symbol, alle 15 s), fester Lasttest, Auswertung, Berichtstext.
 Daten: ~/.local/share/thinktune/thermal/ – Pfade als Modulvariablen, damit Tests sie umbiegen."""
-import csv, glob, json, os, shutil, time
+import csv, glob, json, multiprocessing, os, shutil, time
 from . import sysinfo
 
 DIR = os.path.expanduser("~/.local/share/thinktune/thermal")
@@ -186,6 +186,76 @@ _recorder = Recorder()
 def tick():
     return _recorder.tick()
 
+
+
+# ---------- Fester Test ----------
+STAGES = [("idle", 180), ("load", 600), ("cool", 300)]
+
+
+def _burn(parent):
+    """Rechenschleife fuer einen Kern; endet, sobald der Elternprozess weg ist."""
+    x, check = 1, time.monotonic()
+    while True:
+        x = (x * 1103515245 + 12345) & 0x7FFFFFFF
+        now = time.monotonic()
+        if now - check > 0.5:
+            check = now
+            if os.getppid() != parent:
+                os._exit(0)
+
+
+def start_load(n=None):
+    procs = []
+    for _i in range(n or os.cpu_count() or 1):
+        p = multiprocessing.Process(target=_burn, args=(os.getpid(),), daemon=True)
+        p.start()
+        procs.append(p)
+    return procs
+
+
+def stop_load(procs):
+    for p in procs:
+        if p.is_alive():
+            p.terminate()
+    for p in procs:
+        p.join(2)
+        if p.is_alive():
+            p.kill()
+            p.join(1)
+
+
+def run_test(phase, stages=STAGES, interval=1.0, on_row=None, allow_battery=False):
+    """Fester Test: schreibt DIR/<phase>-test.csv neu. -> True wenn vollstaendig, False bei Abbruch/ohne Netzteil."""
+    if phase not in PHASES:
+        raise ValueError("phase must be one of %s" % (PHASES,))
+    if not allow_battery and sysinfo.on_ac() is False:
+        return False
+    try:
+        os.remove(path(phase, "test"))
+    except FileNotFoundError:
+        pass
+    procs, times = [], sysinfo.cpu_times()
+    try:
+        for stage, secs in stages:
+            if stage == "load":
+                procs = start_load()
+            end, nxt = time.monotonic() + secs, time.monotonic()
+            while time.monotonic() < end:
+                nxt += interval
+                time.sleep(max(0.0, nxt - time.monotonic()))
+                row, times = snapshot(times, time.time())
+                row["stage"] = stage
+                append(phase, "test", row)
+                if on_row:
+                    on_row(row)
+            if stage == "load":
+                stop_load(procs)
+                procs = []
+        return True
+    except KeyboardInterrupt:
+        return False
+    finally:
+        stop_load(procs)
 
 # ---------- Auswertung ----------
 BUCKETS = [("idle", 0, 10), ("mid", 10, 50), ("high", 50, 101)]
