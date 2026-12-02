@@ -20,6 +20,7 @@
 - Laststufen: idle < 10 %, mid 10–50 %, high > 50 %; < 20 Punkte je Seite → „zu wenig Daten“.
 - Lücke > 60 s zwischen Takten → Punkt verwerfen, nur Basis neu setzen.
 - Vor jeder Änderung laufende ThinkTune-Prozesse beenden; GUI-Tests nur unter xvfb, nie auf dem echten Display.
+- **Jede Task passt Doku mit an:** `README.md` (Nutzersicht), `CLAUDE.md` (Modultabelle/Konventionen), `CHANGELOG.md` (`## Unreleased`) – im selben Commit wie der Code.
 - Commits enden mit `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`; direkt auf `main`.
 
 ## Review Focus
@@ -35,6 +36,7 @@
 
 **Files:**
 - Create: `thinktune/thermal.py`
+- Modify: `CLAUDE.md` (Modultabelle: `thermal.py`)
 - Test: `tests/test_thermal.py`
 
 **Interfaces:**
@@ -49,6 +51,7 @@
   - `start_phase(phase, days=3, note="", now=None) -> dict`, `stop_phase() -> dict`
   - `path(phase, kind) -> str` mit kind `"long"|"test"` → `DIR/<phase>-<kind>.csv`
   - `append(phase, kind, row)` (Kopfzeile nur bei neuer Datei), `read_rows(phase, kind) -> list[dict]` (Zahlen als float/None)
+  - `new_comparison(now=None) -> str|None` – verschiebt vorhandene CSVs, `state.json` und Berichte nach `DIR/archive/YYYY-MM-DD[-n]/`, liefert den Archivpfad (None, wenn nichts da war)
   - Klasse `Recorder` mit `tick(now=None) -> bool` (True = Zeile geschrieben); Modulfunktion `tick()` nutzt eine Modul-Instanz
 
 - [ ] **Step 1: Failing tests** in `tests/test_thermal.py` (Fixture: `thermal.DIR` → tempdir, `sysinfo`-Funktionen per Monkeypatch auf feste Werte, `thermal.CPU` auf Fake-Baum mit 2 CPUs)
@@ -58,6 +61,7 @@
   - `test_tick_gap_discards`: `tick(t0)`, `tick(t0+15)`, `tick(t0+15+3600)` → False und Zeilenzahl bleibt 1; `tick(+15)` danach → True.
   - `test_tick_auto_stop`: `start_phase(days=1, now=t0)`; `tick(now=t0+86400+1)` → False, `load_state()["phase"] is None`.
   - `test_tick_no_phase`: ohne Phase → False, keine Datei.
+  - `test_new_comparison_archives`: CSVs + state anlegen → `new_comparison(now=…)` → Dateien liegen unter `archive/<datum>/`, `DIR` enthält keine CSV mehr; zweiter Aufruf am selben Tag → `archive/<datum>-2/`.
   - `test_read_rows_tolerates_broken_tail`: CSV mit halber letzter Zeile und leerem `temp_c` → `read_rows` liefert die ganzen Zeilen, `temp_c` None.
 - [ ] **Step 2:** `python3 -m unittest tests.test_thermal -v` → FAIL (Modul fehlt)
 - [ ] **Step 3:** `thermal.py` implementieren. Zustand in `DIR/state.json` (Zeiten als Unix-Sekunden). `append` öffnet mit `"a"`. `Recorder` hält `prev_times`, `prev_ts`; erster Takt und Takt nach Lücke > `GAP` setzen nur die Basis.
@@ -138,6 +142,7 @@
 ### Task 5: Skript `thinktune-thermal`
 
 **Files:**
+- Modify (Doku): `README.md` (Abschnitt „Thermal comparison“ mit Skriptbefehlen), `CHANGELOG.md`, `CLAUDE.md` (Befehle + `thermal_cli.py`)
 - Create: `thinktune/thermal_cli.py`, `bin/thinktune-thermal` (wie `bin/thinktune`, ruft `thermal_cli.main(sys.argv[1:])`)
 - Modify: `thinktune/autostart.py` (Lock generalisieren), `install.sh` (Zeile 32: zweites `install -m 755`), `uninstall.sh`, `packaging/build-deb.sh:14`
 - Test: `tests/test_thermal.py`, `tests/test_core.py` (Autostart-Tests bleiben grün)
@@ -162,7 +167,7 @@
 ### Task 6: Aufzeichnung im Panel-Symbol
 
 **Files:**
-- Modify: `thinktune/tray.py` (`Tray.__init__`)
+- Modify: `thinktune/tray.py` (`Tray.__init__`), `README.md` (Panel-Symbol zeichnet während einer Phase auf), `CLAUDE.md` (`tray.py`-Zeile)
 
 **Interfaces:**
 - Consumes: `thermal.tick()`, `thermal.LONG_INTERVAL`, `autostart.acquire("thermal-record")`
@@ -175,6 +180,7 @@
 
 **Files:**
 - Create: `thinktune/ui_thermal.py` (`ThermalPage(Gtk.Box)`)
+- Modify (Doku): `README.md` (Seite, Ablauf vorher/nachher), `CHANGELOG.md`, `CLAUDE.md` (UI-Tabelle, 18 Seiten)
 - Modify: `thinktune/app.py` (`groups` → „System“: `("thermal", T("Temperaturvergleich", "Thermal comparison"), ThermalPage)` nach „Datenträger“; `scrolled`-Tupel ergänzen), `tests/test_gui.py` (PAGES + Erwartung 18 Einträge)
 
 **Interfaces:**
@@ -182,16 +188,16 @@
 
 - [ ] **Step 1: Failing GUI-Test** (nur xvfb/CI): `("ui_thermal", "ThermalPage")` in `PAGES`; `test_main_window` erwartet 18 Einträge; neuer `test_thermal_page_with_data`: Fixture-CSVs in tempdir (`thermal.DIR`), Seite baut in DE und EN ohne Exception.
 - [ ] **Step 2:** Lokal nur Logik-Tests; GUI-Test via CI (oder `xvfb-run`, falls installiert) → FAIL
-- [ ] **Step 3:** Seite gemäß Skizze im Spec: Notizfeld (speichert in `state.json` bei Fokusverlust), je Phase Status-Zeile + Buttons Starten/Beenden + Tage-SpinButton (1–14, Standard 3), Test-Button startet `thinktune-thermal test <phase>` per `subprocess.Popen` (Hinweisdialog vorher: Netzteil, Programme schließen), Fortschritt per `GLib.timeout_add_seconds(2)` aus der Test-CSV, „Abbrechen“ beendet den Unterprozess (`terminate`). Vergleich: `Gtk.DrawingArea` je Grafik ruft `draw_bars`/`draw_lines` mit Theme-Vordergrundfarbe; Textbericht in `textview`; Button „Protokoll speichern“ → `report-YYYY-MM-DD.txt` + `.png` in `thermal.DIR`, Meldung mit Pfad.
+- [ ] **Step 3:** Seite gemäß Skizze im Spec: Notizfeld (speichert in `state.json` bei Fokusverlust), je Phase Status-Zeile + Buttons Starten/Beenden + Tage-SpinButton (1–14, Standard 3), Test-Button startet `thinktune-thermal test <phase>` per `subprocess.Popen` (Hinweisdialog vorher: Netzteil, Programme schließen), Fortschritt per `GLib.timeout_add_seconds(2)` aus der Test-CSV; Button „Neuer Vergleich“ (mit Rückfrage) ruft `new_comparison()`; „Abbrechen“ beendet den Unterprozess (`terminate`). Vergleich: `Gtk.DrawingArea` je Grafik ruft `draw_bars`/`draw_lines` mit Theme-Vordergrundfarbe; Textbericht in `textview`; Button „Protokoll speichern“ → `report-YYYY-MM-DD.txt` + `.png` in `thermal.DIR`, Meldung mit Pfad.
 - [ ] **Step 4:** Logik-Tests PASS; GUI-Test in CI PASS
 - [ ] **Step 5:** Commit `ui: thermal comparison page`
 
-### Task 8: Doku und Abschluss
+### Task 8: Doku-Abgleich und Abschluss
 
 **Files:**
-- Modify: `CHANGELOG.md` (neuer Abschnitt `## Unreleased`), `README.md` (Abschnitt „Thermal comparison“ + Skriptbefehle), `CLAUDE.md` (Modultabelle: `thermal.py`, `thermal_draw.py`, `thermal_cli.py`, `ui_thermal.py`; Seitenzahl 18)
+- Modify: `README.md`, `CLAUDE.md`, `CHANGELOG.md` – gegen den fertigen Stand prüfen (Befehle, Seitenzahl 18, Modultabelle, Datenordner), Lücken schließen
 
-- [ ] **Step 1:** Texte ergänzen
+- [ ] **Step 1:** Doku gegen Code abgleichen und Lücken schließen
 - [ ] **Step 2:** `python3 -m unittest discover -s tests` → OK; `bash -n` aller Skripte
 - [ ] **Step 3:** ThinkTune-Prozesse beenden, `bash install.sh`, `thinktune-thermal status` → „keine Phase aktiv“; Panel-Symbol läuft wieder
 - [ ] **Step 4:** Commit `docs: thermal comparison`, `git push`

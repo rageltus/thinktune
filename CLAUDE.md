@@ -55,6 +55,7 @@ Eine Seite, die beim Aufbau wirft, wird in `app.py` als „Fehler: …" angezeig
 Seiten ohne eigenen ScrolledWindow werden in `app.py` eingewickelt (Liste dort pflegen).
 
 ## Konventionen
+- **Jede Änderung passt die Doku mit an:** `README.md` (Nutzersicht), `CLAUDE.md`, `CHANGELOG.md` (`## Unreleased`) – im selben Commit.
 - **Übersetzung:** Alte Texte: `_("ascii-deutscher Schlüssel")` + Eintrag in `strings.py` `(Schlüssel, Deutsch, Englisch)`.
   Neue Texte: `T("Deutsch", "English")` direkt im Code. Test prüft: alle `_()`-Schlüssel in TABLE, `T` immer 2 Argumente.
 - **Nie `_` als Parametername** (`lambda *_`, `for x, _ in …`) – überdeckt die Übersetzungsfunktion. Stattdessen `*_a`, `_unused`. Test prüft das.
