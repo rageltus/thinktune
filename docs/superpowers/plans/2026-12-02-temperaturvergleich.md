@@ -20,7 +20,7 @@
 - Laststufen: idle < 10 %, mid 10–50 %, high > 50 %; < 20 Punkte je Seite → „zu wenig Daten“.
 - Lücke > 60 s zwischen Takten → Punkt verwerfen, nur Basis neu setzen.
 - Vor jeder Änderung laufende ThinkTune-Prozesse beenden; GUI-Tests nur unter xvfb, nie auf dem echten Display.
-- **Jede Task passt Doku mit an:** `README.md` (Nutzersicht), `CLAUDE.md` (Modultabelle/Konventionen), `CHANGELOG.md` (`## Unreleased`) – im selben Commit wie der Code.
+- **Jede Task passt Doku mit an:** `README.md` (Nutzersicht), `CHANGELOG.md` (`## Unreleased`) im selben Commit wie der Code; `CLAUDE.md` nur lokal pflegen, **nie committen** (gitignored).
 - Commits enden mit `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`; direkt auf `main`.
 
 ## Review Focus
