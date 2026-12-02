@@ -1,12 +1,15 @@
-# Kühlung vorher/nachher (Wärmeleitpaste) – Entwurf
+# Temperaturvergleich vorher/nachher – Entwurf
 
-Stand 02.12.2026 · Status: Entwurf, wartet auf Freigabe
+Stand 02.12.2026 · Status: freigegeben (02.12.2026)
 
 ## Wozu
-Der Nutzer erneuert die Wärmeleitpaste seines ThinkPad 13 (i5/i7 Skylake, 4 Threads, X11, Cinnamon).
-Er will mit Zahlen und Grafik belegen, ob der Tausch etwas gebracht hat: **vorher** messen, Paste tauschen,
-**nachher** messen, beides gegenübergestellt, als Protokoll in ThinkTune. Dazu ein Skript im Repo, das
-dasselbe ohne Oberfläche kann.
+Mit Zahlen und Grafik belegen, ob eine Änderung am Gerät die Kühlung verbessert hat: **vorher** messen,
+etwas ändern, **nachher** messen, beides gegenübergestellt, als Protokoll in ThinkTune. Dazu ein Skript im
+Repo, das dasselbe ohne Oberfläche kann.
+**Allgemein halten:** Anlass beim Nutzer ist neue Wärmeleitpaste (ThinkPad 13), die Funktion soll aber für jede
+Änderung passen (Lüfter reinigen, BIOS-Update, TLP-/Lüfterprofil, neues Gerät).
+Darum nirgends „Wärmeleitpaste“ in Namen oder Oberfläche; stattdessen optionales Notizfeld
+„Was wurde geändert?“ (`note` in `state.json`/Bericht), z. B. „Wärmeleitpaste erneuert“.
 
 ## Ziele
 1. **Langzeitmessung** je Phase (Vorschlag 3 Tage) im normalen Alltag, aufgezeichnet vom Panel-Symbol.
@@ -28,7 +31,7 @@ dasselbe ohne Oberfläche kann.
 
 ## Rahmen
 - Ohne Root, ohne neue Pakete (Last per Python-Prozesse, Sensoren aus /sys und /proc, PNG per pycairo).
-- Logik GTK-frei und testbar (`thermal.py`), Oberfläche in `ui_cooling.py`, Texte zweisprachig per `T()`.
+- Logik GTK-frei und testbar (`thermal.py`), Oberfläche in `ui_thermal.py`, Texte zweisprachig per `T()`.
 - GUI-Tests nur unter xvfb (nie auf dem echten Display).
 
 ## Messwerte (alle ohne Root lesbar, am Gerät geprüft)
@@ -51,16 +54,17 @@ dasselbe ohne Oberfläche kann.
 Fester Test: Variante A (immer gleicher Ablauf) gewählt; freie Aufnahme nicht nötig, weil die Langzeitmessung den Alltag abdeckt.
 
 ## Ablauf für den Nutzer
-1. Seite **Hilfe → Kühlung vorher/nachher** (EN: *Help → Cooling before/after*).
+1. Seite **System → Temperaturvergleich** (EN: *System → Thermal comparison*).
 2. „Vorher-Messung starten“ → Langzeitaufzeichnung läuft (Anzeige: seit wann, Anzahl Messpunkte, Endzeit).
 3. „Festen Test starten (vorher)“ – Hinweis vorab: Netzteil an, Programme schließen, Gerät auf den Tisch.
-4. Nach Ablauf der Phase (Standard 3 Tage, automatisch beendet) → Paste tauschen.
+4. Nach Ablauf der Phase (Standard 3 Tage, automatisch beendet) → Änderung am Gerät vornehmen, optional notieren, was geändert wurde.
 5. „Nachher-Messung starten“ + „Festen Test starten (nachher)“.
 6. Vergleich erscheint, sobald beide Seiten Daten haben; „Protokoll speichern“ schreibt Text + PNG.
 
 Skizze der Seite:
 ```
-Kühlung vorher/nachher
+Temperaturvergleich
+  Was wurde geändert? [Wärmeleitpaste erneuert__________]
   Vorher   ● läuft seit 1 T 4 h · 6 912 Punkte · endet am 05.12. 14:00   [Beenden]
            Fester Test: ✓ 02.12. 14:10                                   [Wiederholen]
   Nachher  – noch nicht gestartet                                         [Starten]
@@ -81,7 +85,7 @@ Kühlung vorher/nachher
 Ordner `~/.local/share/thinktune/thermal/`:
 | Datei | Inhalt |
 |---|---|
-| `state.json` | `{"phase": "before"|"after"|null, "started": iso, "until": iso}` – das Panel-Symbol liest sie bei jedem Takt, Start/Stopp wirkt ohne Neustart |
+| `state.json` | `{"phase": "before"|"after"|null, "started": iso, "until": iso, "note": str}` – das Panel-Symbol liest sie bei jedem Takt, Start/Stopp wirkt ohne Neustart |
 | `before-long.csv`, `after-long.csv` | Langzeit: `ts,temp_c,fan_rpm,load_pct,mhz,throttle_ms,ac` alle 15 s |
 | `before-test.csv`, `after-test.csv` | fester Test: gleiche Spalten + `stage` (idle/load/cool), jede Sekunde |
 | `report-YYYY-MM-DD.txt` / `.png` | gespeichertes Protokoll |
@@ -137,9 +141,9 @@ Zweisprachig über `T()`. `install.sh` → `~/.local/bin/thinktune-thermal`, `.d
 |---|---|
 | `thermal.py` (ohne GTK) | Sensor-Snapshot, State lesen/schreiben, CSV anhängen/lesen, Lastgenerator, Testablauf, Auswertung, Berichtstext |
 | `thermal_draw.py` (nur cairo) | Balken- und Linienzeichnung, PNG-Export |
-| `ui_cooling.py` | Seite |
+| `ui_thermal.py` | Seite |
 | `tray.py` | 15-s-Takt ruft `thermal.tick()` |
-| `app.py` | Seite in Gruppe „Hilfe“, interner Name `cooling` |
+| `app.py` | Seite in Gruppe „System“, interner Name `thermal` |
 | `bin/thinktune-thermal`, `thinktune/thermal_cli.py` | Skript |
 
 ## Tests
@@ -154,5 +158,5 @@ Zweisprachig über `T()`. `install.sh` → `~/.local/bin/thinktune-thermal`, `.d
 - 15 s Takt Langzeit, 1 s im Test.
 - Fester Test 3/10/5 min, Abbruch ohne Netzteil.
 - Laststufen-Grenzen 10 % / 50 %.
-- Seite unter „Hilfe“ neben „Wartung & BIOS“ (gehört zum Wartungs-Thema).
+- Seite unter „System“ (allgemeine Messfunktion, nicht nur Wartung).
 - Ein Vergleichspaar; Neubeginn archiviert das alte.
