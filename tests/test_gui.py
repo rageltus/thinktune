@@ -42,8 +42,9 @@ class TestPages(unittest.TestCase):
         import importlib
         from thinktune.common import load_css
         load_css()
+        from thinktune import i18n
         for lang in ("de", "en"):
-            os.environ["THINKTUNE_LANG"] = lang
+            i18n.LANG = lang        # wird beim Import festgelegt, daher direkt setzen
             for mod, cls in self.PAGES:
                 with self.subTest(page=cls, lang=lang):
                     m = importlib.import_module("thinktune." + mod)
@@ -52,6 +53,25 @@ class TestPages(unittest.TestCase):
                     w.show_all()
                     self.pump(0.2)
                     w.destroy()
+
+    def test_main_window(self):
+        from thinktune import app, i18n
+        for lang in ("de", "en"):
+            with self.subTest(lang=lang):
+                i18n.LANG = lang
+                w = app.build_window(["--page", "fan"])
+                w.show_all()
+                self.pump(0.3)
+                self.assertEqual(w.stack.get_visible_child_name(), "fan")
+                self.assertEqual(len(w.sidebar_rows), 17)
+                for name, row in w.sidebar_rows.items():
+                    page = w.stack.get_child_by_name(name)
+                    self.assertNotIsInstance(page, Gtk.Label, name)   # Label = Seite ist beim Aufbau gescheitert
+                w.sidebar.select_row(w.sidebar_rows["sleep"])
+                self.pump(0.1)
+                self.assertEqual(w.stack.get_visible_child_name(), "sleep")
+                w.destroy()
+        i18n.LANG = "en"
 
     def test_monitor_runs(self):
         from thinktune.ui_monitor import MonitorPage

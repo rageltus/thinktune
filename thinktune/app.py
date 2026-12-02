@@ -14,19 +14,11 @@ def apply_saved():
         pass
 
 
-def main(argv):
-    if "--apply" in argv:
-        apply_saved()
-        return 0
-    if "--tray" in argv:
-        from . import tray
-        return tray.main()
-    if "--version" in argv:
-        print(APP_NAME, VERSION)
-        return 0
+def build_window(argv=()):
+    """Hauptfenster mit gruppierter Seitenleiste; liefert das (noch nicht gezeigte) Fenster."""
     import gi
     gi.require_version("Gtk", "3.0")
-    from gi.repository import Gtk
+    from gi.repository import Gtk, GLib
     from .common import load_css
     from .ui_energy import EnergyPage
     from .ui_battery import BatteryPage
@@ -47,6 +39,33 @@ def main(argv):
     from .ui_firmware import FirmwarePage
     from .i18n import T
 
+    # (Gruppe, [(interner Name fuer --page, Menuetext, Klasse)]) – Namen nicht aendern, --page nutzt sie
+    groups = [
+        (T("Übersicht", "Overview"), [
+            ("system", T("Systeminfo", "System info"), SystemPage),
+            ("monitor", T("Live-Monitor", "Live monitor"), MonitorPage),
+            ("profiles", T("Profile", "Profiles"), ProfilesPage)]),
+        (T("Energie", "Power"), [
+            ("battery", _("Akku"), BatteryPage),
+            ("energy", T("Energiesparen (TLP)", "Power saving (TLP)"), EnergyPage),
+            ("fan", _("Luefter"), FanPage),
+            ("sleep", T("Standby", "Sleep"), SleepPage)]),
+        (T("Eingabe", "Input"), [
+            ("thinkpad", T("Tastatur & Deckel", "Keyboard & lid"), ThinkpadPage),
+            ("trackpoint", "TrackPoint", TrackpointPage),
+            ("touchpad", "Touchpad", TouchpadPage),
+            ("gestures", _("Gesten"), GesturesPage)]),
+        (T("System", "System"), [
+            ("disk", T("Datenträger", "Storage"), DiskPage),
+            ("security", _("Sicherheit"), SecurityPage),
+            ("backup", T("Snapshots", "Snapshots"), BackupPage),
+            ("firmware", T("Firmware-Updates", "Firmware updates"), FirmwarePage),
+            ("dualboot", "Dual-Boot", DualBootPage)]),
+        (T("Hilfe", "Help"), [
+            ("wartung", T("Wartung & BIOS", "Maintenance & BIOS"), WartungPage)]),
+    ]
+    scrolled = ("battery", "security", "profiles", "fan", "system")   # Seiten ohne eigenen ScrolledWindow
+
     load_css()
     win = Gtk.Window(title=APP_NAME)
     win.set_default_size(1000, 680)
@@ -55,33 +74,65 @@ def main(argv):
     root = Gtk.Box()
     win.add(root)
     stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
-    side = Gtk.StackSidebar(stack=stack)
-    side.set_size_request(170, -1)
-    root.pack_start(side, False, False, 0)
+    side = Gtk.ListBox(selection_mode=Gtk.SelectionMode.BROWSE)
+    side.get_style_context().add_class("sidebar")
+    side_sw = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+    side_sw.set_size_request(190, -1)
+    side_sw.add(side)
+    root.pack_start(side_sw, False, False, 0)
     root.pack_start(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL), False, False, 0)
     root.pack_start(stack, True, True, 0)
-    pages = [("system", "System", SystemPage), ("monitor", "Monitor", MonitorPage),
-             ("profiles", T("Profile", "Profiles"), ProfilesPage), ("thinkpad", "ThinkPad", ThinkpadPage),
-             ("fan", _("Luefter"), FanPage), ("battery", _("Akku"), BatteryPage),
-             ("energy", _("Energie (TLP)"), EnergyPage), ("trackpoint", "TrackPoint", TrackpointPage),
-             ("touchpad", "Touchpad", TouchpadPage), ("gestures", _("Gesten"), GesturesPage),
-             ("sleep", "Standby", SleepPage), ("disk", _("Festplatte"), DiskPage),
-             ("backup", _("Sicherung"), BackupPage), ("security", _("Sicherheit"), SecurityPage),
-             ("firmware", "Firmware", FirmwarePage), ("dualboot", "Dual-Boot", DualBootPage),
-             ("wartung", _("Wartung & BIOS"), WartungPage)]
-    for name, title, cls in pages:
-        try:
-            page = cls()
-        except Exception as e:      # eine kaputte Seite darf die App nicht beenden
-            page = Gtk.Label(label=_("Fehler: %s") % e, margin=30)
-        if name in ("battery", "security", "profiles", "fan", "system"):
-            sc = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
-            sc.add(page)
-            page = sc
-        stack.add_titled(page, name, title)
+
+    rows = {}
+    for gi_, (gtitle, items) in enumerate(groups):
+        hdr = Gtk.Label(xalign=0, margin_start=12, margin_top=4 if gi_ == 0 else 14, margin_bottom=2)
+        hdr.set_markup("<small><b>%s</b></small>" % GLib.markup_escape_text(gtitle.upper()))
+        hdr.get_style_context().add_class("dim")
+        hrow = Gtk.ListBoxRow(selectable=False, activatable=False, can_focus=False)
+        hrow.add(hdr)
+        side.add(hrow)
+        for name, title, cls in items:
+            try:
+                page = cls()
+            except Exception as e:      # eine kaputte Seite darf die App nicht beenden
+                page = Gtk.Label(label=_("Fehler: %s") % e, margin=30)
+            if name in scrolled:
+                sc = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+                sc.add(page)
+                page = sc
+            stack.add_titled(page, name, title)
+            row = Gtk.ListBoxRow()
+            row.add(Gtk.Label(label=title, xalign=0, margin_start=20, margin_end=12, margin_top=5, margin_bottom=5))
+            row.page_name = name
+            side.add(row)
+            rows[name] = row
+
+    side.connect("row-selected", lambda _lb, row: row and stack.set_visible_child_name(row.page_name))
+    start = "system"
     for i, a in enumerate(argv):
-        if a == "--page" and i + 1 < len(argv):
-            stack.set_visible_child_name(argv[i + 1])
+        if a == "--page" and i + 1 < len(argv) and argv[i + 1] in rows:
+            start = argv[i + 1]
+    side.select_row(rows[start])
+    win.stack = stack
+    win.sidebar = side
+    win.sidebar_rows = rows
+    return win
+
+
+def main(argv):
+    if "--apply" in argv:
+        apply_saved()
+        return 0
+    if "--tray" in argv:
+        from . import tray
+        return tray.main()
+    if "--version" in argv:
+        print(APP_NAME, VERSION)
+        return 0
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk
+    win = build_window(argv)
     win.connect("destroy", Gtk.main_quit)
     win.show_all()
     Gtk.main()

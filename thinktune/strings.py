@@ -1,12 +1,8 @@
 """Uebersetzungstabelle: Schluessel -> (Deutsch, Englisch)."""
 _E = [
  # app
- ("Energie (TLP)", "Energie (TLP)", "Energy (TLP)"),
  ("Gesten", "Gesten", "Gestures"),
- ("Festplatte", "Festplatte", "Disk"),
- ("Sicherung", "Sicherung", "Backup"),
  ("Sicherheit", "Sicherheit", "Security"),
- ("Wartung & BIOS", "Wartung & BIOS", "Service & BIOS"),
  ("Akku", "Akku", "Battery"),
  ("Fehler: %s", "Fehler: %s", "Error: %s"),
  # tlp groups

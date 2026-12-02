@@ -42,7 +42,7 @@ CI: `.github/workflows/ci.yml` (Tests, GUI-Test unter xvfb, shellcheck, .deb als
 
 | UI | Seite |
 |---|---|
-| `app.py` | Fenster, Sidebar, Seitenreihenfolge, `--apply` (Autostart: TrackPoint + Akku-Verlauf), `--tray` |
+| `app.py` | `build_window`: Fenster, gruppierte Seitenleiste (`groups`: Übersicht/Energie/Eingabe/System/Hilfe; interne Namen = `--page`), `--apply` (Autostart: TrackPoint + Akku-Verlauf), `--tray` |
 | `ui_system`, `ui_monitor`, `ui_profiles`, `ui_thinkpad`, `ui_fan`, `ui_battery`, `ui_energy`, `ui_trackpoint`, `ui_touchpad`, `ui_gestures`, `ui_sleep`, `ui_disk`, `ui_backup`, `ui_security`, `ui_firmware`, `ui_dualboot`, `ui_wartung` | je eine Seite (17) |
 | `tray.py` | Panel-Symbol: XApp.StatusIcon → AyatanaAppIndicator3 → Gtk.StatusIcon |
 | `widgets.py` | `Chart` (Cairo-Liniendiagramm) |
@@ -56,6 +56,7 @@ Seiten ohne eigenen ScrolledWindow werden in `app.py` eingewickelt (Liste dort p
   Neue Texte: `T("Deutsch", "English")` direkt im Code. Test prüft: alle `_()`-Schlüssel in TABLE, `T` immer 2 Argumente.
 - **Nie `_` als Parametername** (`lambda *_`, `for x, _ in …`) – überdeckt die Übersetzungsfunktion. Stattdessen `*_a`, `_unused`. Test prüft das.
 - In `ui_battery.py` heißt tlpconf `TLP` (nicht `T`, Kollision mit i18n).
+- `i18n.LANG` wird beim Import festgelegt; Code muss `i18n.LANG` zur Laufzeit lesen (nicht `from .i18n import LANG`), Tests setzen es direkt.
 - Root-Aktionen: Shell-Schnipsel mit Positionsargumenten (`"$1"`), Daten über Temp-Dateien, nie Werte in den Befehl interpolieren.
 - Distro-unabhängig: apt/dnf/pacman/zypper (`common.install_cmd`, `install.sh`, `setup.sh`); Auto-Updates nur Debian-Familie.
 - Shell-Skripte zweisprachig über `t "de" "en"`; vor Commit `bash -n` + shellcheck.

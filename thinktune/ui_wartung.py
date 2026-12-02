@@ -3,7 +3,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk
 from .common import page
-from .i18n import LANG
+from . import i18n
 
 TEXT_DE = """<b>BIOS-Tipps</b>  (im BIOS prüfen: beim Start <b>F1</b>, Bootmenü <b>F12</b>, Auswahl <b>Enter</b>)
 • UEFI Network Stack: <b>aus</b> – spart ein paar Sekunden beim Start (nur nötig für PXE-Netzwerkboot)
@@ -72,5 +72,5 @@ class WartungPage(Gtk.Box):
         box = page()
         sw.add(box)
         l = Gtk.Label(xalign=0, yalign=0, wrap=True, selectable=True)
-        l.set_markup(TEXT_DE if LANG == "de" else TEXT_EN)
+        l.set_markup(TEXT_DE if i18n.LANG == "de" else TEXT_EN)
         box.pack_start(l, True, True, 0)
