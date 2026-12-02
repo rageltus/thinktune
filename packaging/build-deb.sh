@@ -73,5 +73,7 @@ chmod 755 "$ROOT/DEBIAN/postrm"
 
 mkdir -p "$HERE/dist"
 OUT="$HERE/dist/thinktune_${VER}_all.deb"
+# einheitliche Rechte, unabhaengig von umask/Checkout: Verzeichnisse 755, Dateien 644, Ausfuehrbares 755
+chmod -R u=rwX,go=rX "$ROOT"
 dpkg-deb --root-owner-group --build "$ROOT" "$OUT" >/dev/null
 echo "$OUT"

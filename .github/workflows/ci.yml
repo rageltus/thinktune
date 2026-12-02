@@ -2,6 +2,8 @@ name: CI
 
 on:
   push:
+    branches: ["**"]
+    tags: ["v*"]
   pull_request:
 
 jobs:
@@ -37,3 +39,30 @@ jobs:
         with:
           name: thinktune-deb
           path: dist/*.deb
+
+  release:
+    # Tag vX.Y.Z pushen -> GitHub-Release mit .deb und Notizen aus CHANGELOG.md
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    needs: deb
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: thinktune-deb
+          path: dist
+      - name: Check tag matches version
+        run: |
+          VER=$(python3 -c "from thinktune import VERSION; print(VERSION)")
+          test "v$VER" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME != v$VER"; exit 1; }
+      - name: Release notes from CHANGELOG.md
+        run: |
+          VER=${GITHUB_REF_NAME#v}
+          awk -v v="## $VER" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "No CHANGELOG section for $VER"; exit 1; }
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.deb --title "ThinkTune ${GITHUB_REF_NAME#v}" --notes-file notes.md

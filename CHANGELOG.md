@@ -1,0 +1,24 @@
+# Changelog
+
+## 0.2.1
+
+**Fixes**
+- Changing a touchpad (or mouse) setting no longer resets the TrackPoint speed. Cinnamon/GNOME re-apply their mouse speed to every pointer device; ThinkTune now restores its TrackPoint values right afterwards.
+- `.deb`: files are now always world-readable (644/755), independent of the build machine's checkout permissions.
+
+**Panel icon**
+- Starts at login by default (switch off under *Profiles → Panel icon*; the choice survives reinstalls).
+- Monochrome symbolic icon that follows the panel theme (dark on light panels, light on dark panels).
+- Only one icon at a time; opening ThinkTune restarts it if it was closed.
+
+**Interface**
+- Sidebar grouped into Overview, Power, Input, System and Help, with clearer page names.
+- The GUI test now really builds every page and the main window in German and English.
+
+**Install**
+- `.deb`: `sudo apt install ./thinktune_0.2.1_all.deb`
+- From source: `./install.sh`
+
+## 0.2.0
+
+First public version.

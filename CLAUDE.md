@@ -1,7 +1,7 @@
 # ThinkTune – Arbeitsnotizen für Claude Code
 
 GTK-3-Einstellungswerkzeug für ThinkPads unter Linux (Python 3, PyGObject). Oberfläche Deutsch/Englisch.
-Repo: https://github.com/rageltus/thinktune · Lizenz MIT · Version in `thinktune/__init__.py` (aktuell 0.2.0).
+Repo: https://github.com/rageltus/thinktune · Lizenz MIT · Version in `thinktune/__init__.py` (aktuell 0.2.1; Release: Tag `vX.Y.Z` pushen → CI baut .deb und legt GitHub-Release mit Abschnitt aus `CHANGELOG.md` an).
 
 ## Zusammenarbeit
 - Antworten auf **Deutsch**, knapp, Tabellen bevorzugt, immer den pragmatischen Weg nennen, Datenschutz beachten.
