@@ -1,0 +1,115 @@
+"""Panel-Symbol: Temperatur/Leistung anzeigen, Profil wechseln, ThinkTune oeffnen.
+Nutzt XApp.StatusIcon (Linux Mint/Cinnamon), sonst AyatanaAppIndicator3, sonst Gtk.StatusIcon."""
+import os, subprocess, sys
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, GLib
+from . import sysinfo as S, profiles as P, history
+from .i18n import T
+from .ui_profiles import NAMES
+
+ICON = "preferences-system"
+
+
+def make_icon():
+    try:
+        gi.require_version("XApp", "1.0")
+        from gi.repository import XApp
+        i = XApp.StatusIcon()
+        i.set_icon_name(ICON)
+        return "xapp", i
+    except (ValueError, ImportError):
+        pass
+    try:
+        gi.require_version("AyatanaAppIndicator3", "0.1")
+        from gi.repository import AyatanaAppIndicator3 as AI
+        i = AI.Indicator.new("thinktune", ICON, AI.IndicatorCategory.HARDWARE)
+        i.set_status(AI.IndicatorStatus.ACTIVE)
+        return "ayatana", i
+    except (ValueError, ImportError):
+        pass
+    i = Gtk.StatusIcon.new_from_icon_name(ICON)
+    return "gtk", i
+
+
+class Tray:
+    def __init__(self):
+        self.kind, self.icon = make_icon()
+        self.bat = S.battery_name()
+        self.menu = Gtk.Menu()
+        self.build_menu()
+        if self.kind == "xapp":
+            self.icon.set_primary_menu(self.menu)
+            self.icon.set_secondary_menu(self.menu)
+        elif self.kind == "ayatana":
+            self.icon.set_menu(self.menu)
+        else:
+            self.icon.connect("popup-menu", lambda i, b, t: self.menu.popup(None, None, None, None, b, t))
+            self.icon.connect("activate", lambda *_a: self.open_app())
+        history.record()
+        self.update()
+        GLib.timeout_add_seconds(5, self.update)
+
+    def build_menu(self):
+        for c in self.menu.get_children():
+            self.menu.remove(c)
+        self.info = Gtk.MenuItem(label="…", sensitive=False)
+        self.menu.append(self.info)
+        self.menu.append(Gtk.SeparatorMenuItem())
+        cur = P.current()
+        group = None
+        for key in P.ORDER:
+            it = Gtk.RadioMenuItem.new_with_label_from_widget(group, NAMES[key][0])
+            group = group or it
+            it.set_active(key == cur)
+            it.connect("activate", self.on_profile, key)
+            self.menu.append(it)
+        self.menu.append(Gtk.SeparatorMenuItem())
+        op = Gtk.MenuItem(label=T("ThinkTune öffnen", "Open ThinkTune"))
+        op.connect("activate", lambda *_a: self.open_app())
+        self.menu.append(op)
+        q = Gtk.MenuItem(label=T("Symbol beenden", "Quit icon"))
+        q.connect("activate", lambda *_a: Gtk.main_quit())
+        self.menu.append(q)
+        self.menu.show_all()
+
+    def open_app(self):
+        subprocess.Popen([sys.executable, sys.argv[0]])
+
+    def on_profile(self, item, key):
+        if not item.get_active() or key == P.current():
+            return
+        ok, err = P.apply(key)
+        if not ok:
+            GLib.idle_add(self.build_menu)
+
+    def update(self):
+        t = S.cpu_temp()
+        w = S.watts(self.bat) if self.bat else None
+        cap = S.bat(self.bat, "capacity") if self.bat else ""
+        parts = []
+        if t is not None:
+            parts.append("%.0f°C" % t)
+        if w and S.bat(self.bat, "status") == "Discharging":
+            parts.append("%.1f W" % w)
+        label = "  ".join(parts)
+        rpm = S.fan_rpm()
+        tip = "ThinkTune\n%s: %s\n%s: %s\n%s: %s%%" % (
+            T("CPU", "CPU"), "%.0f °C" % t if t is not None else "–",
+            T("Lüfter", "Fan"), "%.0f rpm" % rpm if rpm is not None else "–",
+            T("Akku", "Battery"), cap or "–")
+        self.info.set_label("  ·  ".join(tip.split("\n")[1:]))
+        if self.kind == "xapp":
+            self.icon.set_label(label)
+            self.icon.set_tooltip_text(tip)
+        elif self.kind == "ayatana":
+            self.icon.set_label(label, "00°C  00.0 W")
+        else:
+            self.icon.set_tooltip_text(tip)
+        return True
+
+
+def main():
+    Tray()
+    Gtk.main()
+    return 0

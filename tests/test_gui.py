@@ -1,0 +1,76 @@
+"""GUI-Rauchtest: baut jede Seite und das Hauptfenster einmal auf.
+Wird uebersprungen, wenn GTK oder ein Bildschirm fehlt. In CI: xvfb-run python3 -m unittest"""
+import os, sys, unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+try:
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk, GLib
+    HAVE_GTK = Gtk.init_check(sys.argv)[0] if hasattr(Gtk, "init_check") else False
+except Exception:
+    HAVE_GTK = False
+
+
+@unittest.skipUnless(HAVE_GTK, "GTK 3 or display not available")
+class TestPages(unittest.TestCase):
+    def setUp(self):
+        # Fehler in GTK-Rueckrufen (z. B. Zeichnen) landen sonst nur im Terminal
+        self.errors = []
+        self._hook = sys.excepthook
+        sys.excepthook = lambda t, v, tb: self.errors.append("%s: %s" % (t.__name__, v))
+
+    def tearDown(self):
+        sys.excepthook = self._hook
+        self.assertEqual(self.errors, [])
+
+    PAGES = [("ui_system", "SystemPage"), ("ui_monitor", "MonitorPage"), ("ui_profiles", "ProfilesPage"),
+             ("ui_thinkpad", "ThinkpadPage"), ("ui_fan", "FanPage"), ("ui_battery", "BatteryPage"),
+             ("ui_energy", "EnergyPage"), ("ui_trackpoint", "TrackpointPage"), ("ui_touchpad", "TouchpadPage"),
+             ("ui_gestures", "GesturesPage"), ("ui_sleep", "SleepPage"), ("ui_disk", "DiskPage"),
+             ("ui_backup", "BackupPage"), ("ui_security", "SecurityPage"), ("ui_firmware", "FirmwarePage"),
+             ("ui_dualboot", "DualBootPage"), ("ui_wartung", "WartungPage")]
+
+    def pump(self, secs=0.3):
+        end = GLib.get_monotonic_time() + int(secs * 1e6)
+        while GLib.get_monotonic_time() < end:
+            Gtk.main_iteration_do(False)
+
+    def test_each_page(self):
+        import importlib
+        from thinktune.common import load_css
+        load_css()
+        for lang in ("de", "en"):
+            os.environ["THINKTUNE_LANG"] = lang
+            for mod, cls in self.PAGES:
+                with self.subTest(page=cls, lang=lang):
+                    m = importlib.import_module("thinktune." + mod)
+                    w = Gtk.Window()
+                    w.add(getattr(m, cls)())
+                    w.show_all()
+                    self.pump(0.2)
+                    w.destroy()
+
+    def test_monitor_runs(self):
+        from thinktune.ui_monitor import MonitorPage
+        w = Gtk.Window()
+        p = MonitorPage()
+        w.add(p)
+        w.show_all()
+        for _i in range(6):
+            p.update()
+        p.update_hogs()
+        self.pump(0.2)
+        w.destroy()
+
+    def test_tray_builds(self):
+        from thinktune import tray
+        t = tray.Tray()
+        t.update()
+        self.assertGreater(len(t.menu.get_children()), 5)
+
+
+if __name__ == "__main__":
+    unittest.main()

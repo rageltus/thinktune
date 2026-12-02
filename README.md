@@ -1,0 +1,73 @@
+# ThinkTune
+
+**English** · [Deutsch](README.de.md)
+
+Small GTK3 tool for **ThinkPads on Linux** (tested: ThinkPad 13 Gen 1, Linux Mint 22 Cinnamon, X11).
+Everything in one place instead of config files. The UI is available in English and German (follows the system language; force with `THINKTUNE_LANG=de|en`).
+
+| Page | Function |
+|---|---|
+| System | Model, BIOS, kernel, temperatures, fan, boot time |
+| Monitor | Live charts (5 min) for CPU temperature, fan, power and CPU load; **power hogs**: top processes and wakeup sources |
+| Profiles | **One-click profiles** Quiet / Balanced / Max. runtime / Performance (TLP + fan together, one password prompt); **export/import settings** to move to a new ThinkPad; panel icon on/off |
+| ThinkPad | Keyboard backlight, lid/button actions, fan, sleep mode, fingerprint status |
+| Fan | Live speed/level/temperature, install thinkfan, Quiet/Balanced/Cool curves, one-click return to firmware control |
+| Battery | Health, cycles, Wh, power draw, **runtime estimate and replacement check**, **health history** (daily, local), **charge limit**, one-time full charge |
+| Energy | **All TLP parameters** with explanations, defaults, search and tlp-stat |
+| TrackPoint | Speed, acceleration, middle-button scrolling (persists across reboots) |
+| Touchpad | Tap to click, natural scrolling, two-finger scrolling etc. (Cinnamon/GNOME) |
+| Gestures | Swipe/pinch gestures for 2/3/4 fingers, **fully configurable** incl. a Mac-style preset (Cinnamon, via touchegg) |
+| Standby | Sleep mode (deep/s2idle), wakeup devices, optional log of **battery drain per suspend** |
+| Disk | Free space, SSD health (SMART) |
+| Backup | Create/list Timeshift snapshots |
+| Security | **Overview** (Secure Boot, disk encryption, TPM, firewall, updates, screen lock, swap); firewall and automatic security updates on/off |
+| Firmware | BIOS/device updates via fwupd (LVFS): list devices, check, install in a terminal |
+| Dual boot | Clock sync with Windows, fast-startup hint, NTFS partitions |
+| Maintenance & BIOS | Notes for the ThinkPad 13 (parts, screws, thermal paste, BIOS tips) |
+
+**Panel icon:** `thinktune --tray` shows temperature and power in the panel, switches profiles via its menu and opens ThinkTune. Uses XApp (Linux Mint), AyatanaAppIndicator or GtkStatusIcon – whatever is available.
+
+TLP changes are written **only as deviations from the defaults** to `/etc/tlp.d/99-thinktune.conf` (via `pkexec`, with a backup). Original files stay untouched.
+
+## Installation
+Tested on Linux Mint (Debian/Ubuntu family). The installer detects apt, dnf, pacman and zypper; on Fedora, Arch and openSUSE ThinkTune is **still untested**.
+```bash
+git clone https://github.com/rageltus/thinktune.git && cd thinktune
+bash install.sh     # start menu -> ThinkTune
+```
+Optional base profile for ThinkPads (TLP, TRIM, fast boot, firewall): `bash setup.sh`; every step is asked separately.
+
+Uninstall: `bash uninstall.sh`
+
+### Debian/Ubuntu/Mint package
+```bash
+bash packaging/build-deb.sh          # -> dist/thinktune_<version>_all.deb
+sudo apt install ./dist/thinktune_*_all.deb
+```
+
+## Development
+```bash
+python3 -m unittest discover -s tests          # logic tests
+xvfb-run -a python3 -m unittest tests.test_gui  # builds every page in DE and EN
+```
+GitHub Actions runs both, checks the shell scripts with shellcheck and builds the .deb.
+
+## Privacy
+Everything stays local. The battery history (`~/.local/share/thinktune/`) and the standby log (`/var/log/thinktune-sleep.log`, opt-in) are never sent anywhere. Firmware updates contact the LVFS only when you click.
+
+## Requirements
+Linux with systemd, Python 3, PyGObject + GTK 3 (with cairo), `xinput` (TrackPoint, X11), `tlp` (battery/energy), `polkit` (pkexec).
+The touchpad page uses Cinnamon/GNOME settings; on other desktops it shows nothing.
+
+## Notes
+- The TrackPoint page does not work under Wayland (xinput).
+- Charge limits need hardware and kernel support (`thinkpad_acpi`); START is set to 0 because some controllers ignore the start value.
+- Not affiliated with Lenovo. ThinkPad is a trademark of Lenovo.
+- License: MIT
+
+## Related projects
+ThinkTune does not replace these; it bundles settings in one UI:
+- **TLP / TLPUI** – power management and its GUI; ThinkTune uses TLP in the background.
+- **thinkfan** – fan curves; ThinkTune's Fan page sets it up.
+- **tpacpi-bat / thinkpad_acpi** – charge thresholds and hotkeys; TLP already covers thresholds.
+- **tp_smapi** – old models only, obsolete.
