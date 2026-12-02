@@ -4,7 +4,7 @@ import ast, glob, json, os, sys, tempfile, unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from thinktune import tlpconf, sysinfo, fanctl, history, sleeplog, backupcfg, profiles  # noqa: E402
+from thinktune import tlpconf, sysinfo, fanctl, history, sleeplog, backupcfg, profiles, autostart  # noqa: E402
 from thinktune.strings import TABLE  # noqa: E402
 
 
@@ -215,6 +215,47 @@ class TestCompile(unittest.TestCase):
         import py_compile
         for f in glob.glob(os.path.join(ROOT, "thinktune", "*.py")):
             py_compile.compile(f, doraise=True)
+
+
+class TestAutostart(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.old = (autostart.TRAY_DESKTOP, autostart.SYSTEM_DESKTOP, autostart.LOCK, autostart._held)
+        autostart.TRAY_DESKTOP = os.path.join(self.tmp.name, "autostart", "thinktune-tray.desktop")
+        autostart.SYSTEM_DESKTOP = os.path.join(self.tmp.name, "xdg", "thinktune-tray.desktop")
+        autostart.LOCK = os.path.join(self.tmp.name, "run", "tray.lock")
+        autostart._held = None
+
+    def tearDown(self):
+        if autostart._held:
+            autostart._held.close()
+        autostart.TRAY_DESKTOP, autostart.SYSTEM_DESKTOP, autostart.LOCK, autostart._held = self.old
+        self.tmp.cleanup()
+
+    def test_toggle(self):
+        self.assertFalse(autostart.tray_enabled())
+        autostart.set_tray_autostart(True, "/x/thinktune")
+        self.assertTrue(autostart.tray_enabled())
+        self.assertIn("Exec=/x/thinktune --tray", src(autostart.TRAY_DESKTOP))
+        autostart.set_tray_autostart(False, "/x/thinktune")
+        self.assertFalse(autostart.tray_enabled())
+        self.assertTrue(os.path.exists(autostart.TRAY_DESKTOP))    # bleibt als Abschaltung bestehen
+
+    def test_user_overrides_system(self):
+        write(autostart.SYSTEM_DESKTOP, autostart.desktop_text("/usr/bin/thinktune"))
+        self.assertTrue(autostart.tray_enabled())
+        autostart.set_tray_autostart(False, "/x/thinktune")
+        self.assertFalse(autostart.tray_enabled())
+
+    def test_single_instance(self):
+        self.assertFalse(autostart.tray_running())
+        self.assertTrue(autostart.acquire())
+        self.assertTrue(autostart.tray_running())
+        held, autostart._held = autostart._held, None
+        self.assertTrue(autostart.tray_running())         # Lock von "anderem Prozess" gehalten
+        self.assertFalse(autostart.acquire())
+        held.close()
+        self.assertFalse(autostart.tray_running())
 
 
 if __name__ == "__main__":

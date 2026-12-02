@@ -52,9 +52,29 @@ Exec=$HOME/.local/bin/thinktune --apply
 NoDisplay=true
 X-GNOME-Autostart-enabled=true
 EOD
+# Panel-Symbol beim Anmelden starten – nur anlegen, wenn der Nutzer es nicht schon ein- oder ausgeschaltet hat
+TRAY="$HOME/.config/autostart/thinktune-tray.desktop"
+if [ ! -e "$TRAY" ]; then
+cat > "$TRAY" <<EOD
+[Desktop Entry]
+Type=Application
+Name=ThinkTune Tray
+Name[de]=ThinkTune Panel-Symbol
+Exec=$HOME/.local/bin/thinktune --tray
+Icon=preferences-system
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+Hidden=false
+EOD
+fi
 rm -f "$HOME/.local/bin/tlp-gui" "$HOME/.local/share/applications/tlp-gui.desktop" \
       "$HOME/.local/bin/trackpoint-gui" "$HOME/.local/share/applications/trackpoint-gui.desktop" \
       "$HOME/.config/autostart/trackpoint-gui-apply.desktop"
 update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "$(t "Hinweis: ~/.local/bin ist nicht im PATH - Start über das Menü oder" "Note: ~/.local/bin is not in PATH - start from the menu or") $HOME/.local/bin/thinktune";; esac
+# laufendes Symbol neu starten (neue Version), falls eingeschaltet
+pkill -f "thinktune --tray" 2>/dev/null || true
+if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && ! grep -q "Hidden=true" "$TRAY"; then
+  sleep 1; setsid "$HOME/.local/bin/thinktune" --tray >/dev/null 2>&1 < /dev/null &
+fi
 echo "$(t "ThinkTune installiert. Startmenü -> ThinkTune   (oder: thinktune)" "ThinkTune installed. Start menu -> ThinkTune   (or: thinktune)")"

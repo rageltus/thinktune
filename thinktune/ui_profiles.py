@@ -1,9 +1,9 @@
 """Profile mit einem Klick, Einstellungen exportieren/importieren, Tray-Autostart."""
-import os, sys, time
+import sys, time
 import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk
-from . import profiles as P, backupcfg, fanctl
+from . import profiles as P, backupcfg, fanctl, autostart
 from .common import page, heading, dim, msg, run_async
 from .i18n import T
 
@@ -17,24 +17,6 @@ NAMES = {
     "performance": (T("Leistung", "Performance"), T("Turbo immer an, kühle Lüfterkurve. Lauter und wärmer.",
                                                      "Turbo always on, cool fan curve. Louder and warmer.")),
 }
-TRAY_DESKTOP = os.path.expanduser("~/.config/autostart/thinktune-tray.desktop")
-
-
-def launcher():
-    p = os.path.expanduser("~/.local/bin/thinktune")
-    return p if os.path.exists(p) else "thinktune"
-
-
-def set_tray_autostart(on):
-    if on:
-        os.makedirs(os.path.dirname(TRAY_DESKTOP), exist_ok=True)
-        with open(TRAY_DESKTOP, "w") as f:
-            f.write("[Desktop Entry]\nType=Application\nName=ThinkTune Tray\nExec=%s --tray\n"
-                    "Icon=preferences-system\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n" % launcher())
-    elif os.path.exists(TRAY_DESKTOP):
-        os.remove(TRAY_DESKTOP)
-
-
 class ProfilesPage(Gtk.Box):
     def __init__(self):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
@@ -84,13 +66,12 @@ class ProfilesPage(Gtk.Box):
         box.pack_start(dim(T("Zeigt Temperatur und Leistung im Panel; Profile per Rechtsklick.",
                              "Shows temperature and power in the panel; profiles via right-click.")), False, False, 0)
         row = Gtk.Box(spacing=8)
-        self.tray = Gtk.Switch(active=os.path.exists(TRAY_DESKTOP), halign=Gtk.Align.START)
+        self.tray = Gtk.Switch(active=autostart.tray_enabled(), halign=Gtk.Align.START)
         self.tray.connect("notify::active", self.on_tray)
         row.pack_start(self.tray, False, False, 0)
         row.pack_start(Gtk.Label(label=T("Beim Anmelden starten", "Start at login")), False, False, 0)
         st = Gtk.Button(label=T("Jetzt starten", "Start now"))
-        st.connect("clicked", lambda *_a: os.spawnlp(os.P_NOWAIT, sys.executable, sys.executable,
-                                                     sys.argv[0], "--tray"))
+        st.connect("clicked", lambda *_a: autostart.start_tray(sys.argv[0]))
         row.pack_start(st, False, False, 0)
         box.pack_start(row, False, False, 0)
 
@@ -107,7 +88,9 @@ class ProfilesPage(Gtk.Box):
         run_in_thread(lambda: P.apply(key), done)
 
     def on_tray(self, sw, _p):
-        set_tray_autostart(sw.get_active())
+        autostart.set_tray_autostart(sw.get_active())
+        if sw.get_active():
+            autostart.start_tray(sys.argv[0])
 
     def chooser(self, save):
         d = Gtk.FileChooserDialog(title=T("Exportieren", "Export") if save else T("Importieren", "Import"),

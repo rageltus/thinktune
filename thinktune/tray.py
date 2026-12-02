@@ -4,7 +4,7 @@ import os, subprocess, sys
 import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, GLib
-from . import sysinfo as S, profiles as P, history
+from . import sysinfo as S, profiles as P, history, autostart
 from .i18n import T
 from .ui_profiles import NAMES
 
@@ -110,6 +110,8 @@ class Tray:
 
 
 def main():
+    if not autostart.acquire():     # laeuft schon – kein zweites Symbol
+        return 0
     Tray()
     Gtk.main()
     return 0

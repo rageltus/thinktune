@@ -35,6 +35,16 @@ Exec=/usr/bin/thinktune --apply
 NoDisplay=true
 X-GNOME-Autostart-enabled=true
 EOD
+cat > "$ROOT/etc/xdg/autostart/thinktune-tray.desktop" <<EOD
+[Desktop Entry]
+Type=Application
+Name=ThinkTune Tray
+Name[de]=ThinkTune Panel-Symbol
+Exec=/usr/bin/thinktune --tray
+Icon=preferences-system
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+EOD
 
 SIZE=$(du -sk "$ROOT" | cut -f1)
 cat > "$ROOT/DEBIAN/control" <<EOD

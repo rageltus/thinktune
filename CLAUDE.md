@@ -12,9 +12,11 @@ Repo: https://github.com/rageltus/thinktune · Lizenz MIT · Version in `thinktu
 - `ThinkPad` ist eine Lenovo-Marke → nicht in den Programmnamen; README-Hinweis „Not affiliated" bleibt.
 
 ## Befehle
+Vor jeder Änderung laufende ThinkTune-Prozesse beenden (App, `--tray`) – nicht mit `pkill -f thinktune` (trifft die eigene Shell).
+
 ```bash
 python3 -m unittest discover -s tests            # Logik-Tests (ohne GTK, überspringen GUI-Test)
-xvfb-run -a python3 -m unittest tests.test_gui   # baut jede Seite in DE und EN, scheitert bei Exceptions in Callbacks
+xvfb-run -a python3 -m unittest tests.test_gui   # baut jede Seite in DE und EN – NUR unter xvfb, nie auf dem echten Display
 shellcheck -S error install.sh uninstall.sh setup.sh packaging/build-deb.sh
 bash packaging/build-deb.sh                      # -> dist/thinktune_<ver>_all.deb (dist/ ist gitignored)
 bin/thinktune [--page NAME] [--tray] [--apply] [--version]
@@ -32,6 +34,7 @@ CI: `.github/workflows/ci.yml` (Tests, GUI-Test unter xvfb, shellcheck, .deb als
 | `tlpconf.py` | TLP lesen (defaults → /etc/tlp.conf → /etc/tlp.d/*), nur Abweichungen schreiben nach `/etc/tlp.d/99-thinktune.conf` (bzw. Altlast `99-thinkpad13.conf`, falls vorhanden). `render_overrides`, `merged_overrides`, `set_params`, `INSTALL_SNIPPET` |
 | `sysinfo.py` | /sys, /proc: Akku (Wh, Watt, `verdict`), Temperatur, Lüfter, CPU-/Prozess-Zeiten, Interrupts. Pfade (`PS`, `PROC` …) als Modulvariablen für Tests |
 | `fanctl.py` | thinkfan: Profile quiet/balanced/cool, `make_conf`, `APPLY_SNIPPET`, `OFF_SNIPPET` |
+| `autostart.py` | Panel-Symbol: Autostart-Eintrag (`Hidden=true` statt Löschen = Abwahl bleibt), Einzelinstanz per Lock in `$XDG_RUNTIME_DIR`, `start_tray` |
 | `profiles.py` | Ein-Klick-Profile (TLP + Lüfter in **einem** pkexec-Aufruf via `build_script`), Zustand in `~/.config/thinktune/state.json` |
 | `history.py` | Akku-Gesundheit 1×/Tag nach `~/.local/share/thinktune/battery-history.csv` |
 | `sleeplog.py` | Standby: mem_sleep, Wakeup-Geräte, systemd-sleep-Hook (`/usr/lib/systemd/system-sleep/thinktune` → `/var/log/thinktune-sleep.log`), Auswertung |
