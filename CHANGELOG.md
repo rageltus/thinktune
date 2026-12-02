@@ -3,7 +3,7 @@
 ## Unreleased
 
 **New**
-- Thermal comparison before/after: long-term recording per phase (panel icon, every 15 s), fixed 18-minute load test, comparison per load level, text report and chart. Command-line script `thinktune-thermal`. An aborted test keeps the previous one; a test run on battery is flagged in the report.
+- Thermal comparison before/after: long-term recording per phase (panel icon, every 15 s), fixed 18-minute load test, comparison per load level, text report and chart. Command-line script `thinktune-thermal`. An aborted test keeps the previous one; a test run on battery is flagged in the report. Everyday medians use AC time only; throttling counts each physical core once; reports are never overwritten; the test stops if ThinkTune crashes; write errors of the recorder are shown on the page and in the panel tooltip.
 
 **Fixes**
 - `install.sh` / `uninstall.sh` no longer delete measurement data in `~/.local/share/thinktune` (battery history was wiped on every reinstall).

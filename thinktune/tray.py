@@ -58,8 +58,9 @@ class Tray:
     def thermal_tick(self):
         try:
             thermal.tick()
-        except Exception:
-            pass
+            thermal.set_record_error(None)
+        except Exception as e:      # Takt laeuft weiter, Fehler wird auf der Seite und im Tooltip gemeldet
+            thermal.set_record_error("%s: %s" % (type(e).__name__, e))
         return True
 
     def build_menu(self):
@@ -111,7 +112,10 @@ class Tray:
             T("Lüfter", "Fan"), "%.0f rpm" % rpm if rpm is not None else "–",
             T("Akku", "Battery"), cap or "–")
         phase = thermal.load_state().get("phase")
-        if phase:
+        err = thermal.record_error()
+        if phase and err:
+            tip += "\n" + T("Aufzeichnung: Fehler – %s", "Recording: error – %s") % err
+        elif phase:
             tip += "\n" + T("Aufzeichnung: %s", "Recording: %s") % (T("vorher", "before") if phase == "before"
                                                                     else T("nachher", "after"))
         self.info.set_label("  ·  ".join(tip.split("\n")[1:]))

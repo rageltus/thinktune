@@ -136,6 +136,7 @@ class TestPages(unittest.TestCase):
                     p.poll()
                 self.assertEqual(calls, [])                    # waehrend des Tests keine ganzen CSVs lesen
                 self.assertIn("61", p.rows["before"]["tstat"].get_text())
+                self.assertFalse(p.new_btn.get_sensitive())     # kein neuer Vergleich waehrend des Tests
                 p.proc = None
                 w.destroy()
             finally:
@@ -163,11 +164,19 @@ class TestPages(unittest.TestCase):
         from thinktune import tray, thermal
         t = tray.Tray()
         old = thermal.tick
+        old_err = thermal.ERROR_FILE
+        import tempfile
+        thermal.ERROR_FILE = os.path.join(tempfile.mkdtemp(), "err")
         thermal.tick = lambda: 1 / 0
         try:
             self.assertTrue(t.thermal_tick())       # Fehler darf den Takt nicht beenden
+            self.assertIn("division", thermal.record_error())      # ... wird aber sichtbar gemeldet
+            thermal.tick = lambda: True
+            t.thermal_tick()
+            self.assertIsNone(thermal.record_error())
         finally:
             thermal.tick = old
+            thermal.ERROR_FILE = old_err
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 """Temperaturvergleich vorher/nachher (ohne GTK, testbar).
 Langzeitaufzeichnung je Phase (Panel-Symbol, alle 15 s), fester Lasttest, Auswertung, Berichtstext.
 Daten: ~/.local/share/thinktune/thermal/ – Pfade als Modulvariablen, damit Tests sie umbiegen."""
-import csv, glob, json, multiprocessing, os, shutil, time
+import csv, glob, json, multiprocessing, os, shutil, signal, time
 from . import sysinfo
 
 DIR = os.path.expanduser("~/.local/share/thinktune/thermal")
@@ -11,6 +11,8 @@ GAP = 60                    # groessere Luecke (Standby, Abmeldung) -> Punkt ver
 PHASES = ("before", "after")
 FIELDS = ["ts", "temp_c", "fan_rpm", "load_pct", "mhz", "throttle_ms", "ac"]
 TEXT_FIELDS = ("stage",)    # Spalten, die Text bleiben
+# letzter Schreibfehler der Aufzeichnung (tmpfs, damit er auch bei vollem Datentraeger gemeldet werden kann)
+ERROR_FILE = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "thinktune-thermal-error")
 
 
 # ---------- Sensoren ----------
@@ -22,13 +24,20 @@ def mhz():
 
 
 def throttle_ms():
-    """Kumulierte Drosselzeit in ms (alle Kerne + Package); faellt nach Neustart auf 0 zurueck."""
-    total = 0
-    for p in glob.glob(os.path.join(CPU, "cpu[0-9]*", "thermal_throttle", "core_throttle_total_time_ms")):
-        total += int(sysinfo.num(sysinfo.read(p)) or 0)
-    total += int(sysinfo.num(sysinfo.read(os.path.join(
-        CPU, "cpu0", "thermal_throttle", "package_throttle_total_time_ms"))) or 0)
-    return total
+    """Kumulierte Drosselzeit in ms: je physischem Kern einmal (Hyperthreading-Geschwister teilen den Zaehler)
+    plus je Package einmal. None, wenn das System keine Zaehler hat. Faellt nach Neustart auf 0 zurueck."""
+    cores, packages = {}, {}
+    for d in sorted(glob.glob(os.path.join(CPU, "cpu[0-9]*"))):
+        tt = os.path.join(d, "thermal_throttle")
+        if not os.path.isdir(tt):
+            continue
+        pkg = sysinfo.read(os.path.join(d, "topology", "physical_package_id")) or "0"
+        core = sysinfo.read(os.path.join(d, "topology", "core_id"))
+        key = (pkg, core) if core != "" else os.path.basename(d)
+        cores.setdefault(key, sysinfo.num(sysinfo.read(os.path.join(tt, "core_throttle_total_time_ms"))))
+        packages.setdefault(pkg, sysinfo.num(sysinfo.read(os.path.join(tt, "package_throttle_total_time_ms"))))
+    vals = [v for v in list(cores.values()) + list(packages.values()) if v is not None]
+    return int(sum(vals)) if vals else None
 
 
 def snapshot(prev_times, now):
@@ -40,6 +49,26 @@ def snapshot(prev_times, now):
            "load_pct": round(sysinfo.cpu_percent(prev_times, times), 1) if prev_times else None,
            "mhz": mhz(), "throttle_ms": throttle_ms(), "ac": "" if ac is None else int(ac)}
     return row, times
+
+
+def set_record_error(text):
+    try:
+        if text:
+            os.makedirs(os.path.dirname(ERROR_FILE), exist_ok=True)
+            with open(ERROR_FILE, "w") as f:
+                f.write(str(text))
+        elif os.path.exists(ERROR_FILE):
+            os.remove(ERROR_FILE)
+    except OSError:
+        pass
+
+
+def record_error():
+    try:
+        with open(ERROR_FILE) as f:
+            return f.read().strip() or None
+    except OSError:
+        return None
 
 
 # ---------- Zustand ----------
@@ -135,6 +164,16 @@ def read_rows(phase, kind):
     return rows
 
 
+def report_base(now=None):
+    """Freier Dateiname fuer ein Protokoll: DIR/report-YYYY-MM-DD, bei Bedarf -2, -3 …"""
+    day = time.strftime("%Y-%m-%d", time.localtime(now if now is not None else time.time()))
+    base, n = os.path.join(DIR, "report-" + day), 1
+    while os.path.exists(base + ".txt") or os.path.exists(base + ".png"):
+        n += 1
+        base = os.path.join(DIR, "report-%s-%d" % (day, n))
+    return base
+
+
 def last_row(phase, kind):
     """Letzte vollstaendige Zeile, ohne die ganze Datei zu lesen (fuer Live-Anzeigen)."""
     try:
@@ -228,7 +267,9 @@ STAGES = [("idle", 180), ("load", 600), ("cool", 300)]
 
 
 def _burn(parent):
-    """Rechenschleife fuer einen Kern; endet, sobald der Elternprozess weg ist."""
+    """Rechenschleife fuer einen Kern; endet, sobald der Elternprozess weg ist.
+    Strg+C ignorieren: der Testprozess beendet die Kinder selbst (sonst Tracebacks je Kern)."""
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
     x, check = 1, time.monotonic()
     while True:
         x = (x * 1103515245 + 12345) & 0x7FFFFFFF
@@ -261,7 +302,7 @@ def stop_load(procs):
             p.join(1)
 
 
-def run_test(phase, stages=STAGES, interval=1.0, on_row=None, allow_battery=False):
+def run_test(phase, stages=STAGES, interval=1.0, on_row=None, allow_battery=False, stop=None):
     """Fester Test: schreibt nach <phase>-test-running.csv und ersetzt <phase>-test.csv erst bei Erfolg.
     -> True wenn vollstaendig, False bei Abbruch/ohne Netzteil (alter Test bleibt dann erhalten)."""
     if phase not in PHASES:
@@ -287,6 +328,8 @@ def run_test(phase, stages=STAGES, interval=1.0, on_row=None, allow_battery=Fals
                 append(phase, "test-running", row)
                 if on_row:
                     on_row(row)
+                if stop and stop():         # z. B. aufrufende Oberflaeche ist weg
+                    return False
             if stage == "load":
                 stop_load(procs)
                 procs = []
@@ -323,19 +366,22 @@ def summarize_long(rows, exclude=()):
     rows = sorted((r for r in rows if not any(a <= r["ts"] <= b for a, b in exclude)), key=lambda r: r["ts"])
     buckets = {}
     for name, lo, hi in BUCKETS:
-        sel = [r for r in rows if r.get("load_pct") is not None and lo <= r["load_pct"] < hi]
+        sel = [r for r in rows if r.get("load_pct") is not None and lo <= r["load_pct"] < hi
+               and r.get("ac") != 0]       # Akkubetrieb = andere Energieeinstellungen -> nicht mischen
         buckets[name] = {"temp": _median(r.get("temp_c") for r in sel),
                          "fan": _median(r.get("fan_rpm") for r in sel), "n": len(sel)}
     secs = throttle = 0
+    has_thr = any(r.get("throttle_ms") is not None for r in rows)
     for a, b in zip(rows, rows[1:]):
         if b["ts"] - a["ts"] <= GAP:
             secs += b["ts"] - a["ts"]
         if a.get("throttle_ms") is not None and b.get("throttle_ms") is not None:
-            throttle += max(0, b["throttle_ms"] - a["throttle_ms"])    # Ruecksprung = Neustart
+            d = b["throttle_ms"] - a["throttle_ms"]
+            throttle += d if d >= 0 else b["throttle_ms"]       # Ruecksprung = Neustart: neuer Stand zaehlt
     hours = secs / 3600
     with_ac = [r["ac"] for r in rows if r.get("ac") is not None]
     return {"buckets": buckets, "hours": hours, "n": len(rows),
-            "throttle_s_per_h": (throttle / 1000 / hours) if hours else 0.0,
+            "throttle_s_per_h": ((throttle / 1000 / hours) if hours else 0.0) if has_thr else None,
             "battery_share": (with_ac.count(0) / len(with_ac)) if with_ac else 0.0,
             "first": rows[0]["ts"] if rows else None, "last": rows[-1]["ts"] if rows else None}
 
@@ -436,10 +482,12 @@ def report_text(cmp):
     L.append("- " + T("Raumtemperatur wird nicht gemessen – möglichst bei ähnlicher Raumtemperatur vergleichen.",
                       "Room temperature is not measured – compare at a similar room temperature if possible."))
     for ph, s in (("before", lb), ("after", la)):
-        if s and s["battery_share"] > 0.2:
+        if s and s["battery_share"] > 0:
             L.append("- %s: %.0f %% %s" % (names[ph], s["battery_share"] * 100,
-                                           T("der Zeit im Akkubetrieb (andere Energieeinstellungen).",
-                                             "of the time on battery (different power settings).")))
+                                           T("der Zeit im Akkubetrieb – im Alltagsvergleich nicht enthalten "
+                                             "(andere Energieeinstellungen).",
+                                             "of the time on battery – not included in the everyday comparison "
+                                             "(different power settings).")))
     if lb and la and min(lb["hours"], la["hours"]) > 0 and max(lb["hours"], la["hours"]) > 2 * min(lb["hours"],
                                                                                                  la["hours"]):
         L.append("- " + T("Die Phasen sind sehr unterschiedlich lang.", "The phases differ a lot in length."))

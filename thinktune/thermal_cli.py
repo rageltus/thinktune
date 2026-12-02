@@ -1,5 +1,5 @@
 """thinktune-thermal: Temperaturvergleich vorher/nachher im Terminal (ohne GTK)."""
-import argparse, signal, sys, time
+import argparse, os, signal, sys, time
 from . import thermal, autostart
 from .i18n import T
 
@@ -14,13 +14,17 @@ def _days(v):
     return n
 
 
+def _phase(ph):
+    return T("vorher", "before") if ph == "before" else T("nachher", "after")
+
+
 def _when(ts):
     return time.strftime("%d.%m.%Y %H:%M", time.localtime(ts)) if ts else "–"
 
 
 def cmd_start(a):
     st = thermal.start_phase(a.phase, days=a.days, note=a.note)
-    print(T("Phase „%s“ läuft bis %s.", "Phase '%s' runs until %s.") % (a.phase, _when(st["until"])))
+    print(T("Phase „%s“ läuft bis %s.", "Phase '%s' runs until %s.") % (_phase(a.phase), _when(st["until"])))
     if not autostart.running(thermal.RECORD_LOCK):
         print(T("Hinweis: Es zeichnet gerade nichts auf. Panel-Symbol starten (thinktune --tray) "
                 "oder: thinktune-thermal record",
@@ -39,7 +43,7 @@ def cmd_status(_a):
     st = thermal.load_state()
     if st["phase"]:
         print(T("Aktive Phase: %s (seit %s, endet %s)", "Active phase: %s (since %s, ends %s)")
-              % (st["phase"], _when(st["started"]), _when(st["until"])))
+              % (_phase(st["phase"]), _when(st["started"]), _when(st["until"])))
     else:
         print(T("Keine Phase aktiv.", "No phase active."))
     if st.get("note"):
@@ -49,7 +53,7 @@ def cmd_status(_a):
     for ph in thermal.PHASES:
         n = len(thermal.read_rows(ph, "long"))
         t = thermal.read_rows(ph, "test")
-        print("  %-7s %6d %s, %s %s" % (ph, n, T("Messpunkte", "points"), T("fester Test:", "fixed test:"),
+        print("  %-7s %6d %s, %s %s" % (_phase(ph), n, T("Messpunkte", "points"), T("fester Test:", "fixed test:"),
                                         _when(t[0]["ts"]) if t else "–"))
     print(T("Daten: ", "Data: ") + thermal.DIR)
     return 0
@@ -81,7 +85,8 @@ def cmd_test(a):
     signal.signal(signal.SIGTERM, term)
     total = sum(s for _n, s in thermal.STAGES)
     print(T("Fester Test (%s), %d min. Netzteil an, andere Programme schließen. Strg+C bricht ab.",
-            "Fixed test (%s), %d min. Plug in AC, close other programs. Ctrl+C aborts.") % (a.phase, total // 60))
+            "Fixed test (%s), %d min. Plug in AC, close other programs. Ctrl+C aborts.") % (_phase(a.phase),
+                                                                                          total // 60))
     start = time.time()
 
     def show(row):
@@ -92,7 +97,9 @@ def cmd_test(a):
         print(T("Nicht am Netzteil – Test abgebrochen (erzwingen: --allow-battery).",
                 "Not on AC power – test aborted (force: --allow-battery)."), file=sys.stderr)
         return 1
-    ok = thermal.run_test(a.phase, on_row=show, allow_battery=a.allow_battery)
+    parent = os.getppid()
+    stop = (lambda: os.getppid() != parent) if a.with_parent else None
+    ok = thermal.run_test(a.phase, on_row=show, allow_battery=a.allow_battery, stop=stop)
     print(T("Test fertig.", "Test finished.") if ok else T("Test abgebrochen.", "Test aborted."))
     return 0 if ok else 1
 
@@ -122,7 +129,10 @@ def main(argv):
     r.set_defaults(fn=cmd_record)
     t = sub.add_parser("test", help=T("festen Test fahren (18 min)", "run the fixed test (18 min)"))
     t.add_argument("phase", choices=thermal.PHASES)
-    t.add_argument("--allow-battery", action="store_true")
+    t.add_argument("--allow-battery", action="store_true",
+                   help=T("auch im Akkubetrieb testen (dann nicht vergleichbar)",
+                          "also test on battery (then not comparable)"))
+    t.add_argument("--with-parent", action="store_true", help=argparse.SUPPRESS)   # Abbruch, wenn die GUI stirbt
     t.set_defaults(fn=cmd_test)
     sub.add_parser("status", help=T("Stand anzeigen", "show status")).set_defaults(fn=cmd_status)
     rp = sub.add_parser("report", help=T("Vergleich als Text (+ PNG)", "comparison as text (+ PNG)"))

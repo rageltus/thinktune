@@ -172,7 +172,7 @@ class TestAnalysis(ThermalCase):
             r["throttle_ms"] = 0 if i < 60 else 1000 if i < 120 else 3000 if i < 180 else 500 if i < 200 else 1500
         s = thermal.summarize_long(rows)
         self.assertAlmostEqual(s["hours"], 1.0)
-        self.assertAlmostEqual(s["throttle_s_per_h"], 4.0)
+        self.assertAlmostEqual(s["throttle_s_per_h"], 4.5)      # nach Neustart zaehlt der neue Stand (500 ms)
 
     def test_exclude_test_ranges(self):
         rows = long_rows(40, 45.0, 5)
@@ -473,6 +473,97 @@ class TestReviewFixes(ThermalCase):
         self.assertGreater(s["battery_share"], 0.4)
         i18n.LANG = "en"
         self.assertIn("fixed test partly on battery", thermal.report_text(thermal.compare()))
+
+
+
+class TestMinorFixes(ThermalCase):
+    def tearDown(self):
+        from thinktune import i18n
+        i18n.LANG = "en"
+        super().tearDown()
+
+    def test_throttle_counts_physical_cores_once(self):
+        for i in (0, 1):            # zwei logische CPUs auf demselben Kern (Hyperthreading)
+            write(os.path.join(thermal.CPU, "cpu%d" % i, "topology", "core_id"), "0")
+            write(os.path.join(thermal.CPU, "cpu%d" % i, "topology", "physical_package_id"), "0")
+        self.assertEqual(thermal.throttle_ms(), 30 + 5)
+
+    def test_throttle_missing_is_none(self):
+        import shutil
+        shutil.rmtree(thermal.CPU)
+        self.assertIsNone(thermal.throttle_ms())
+        rows = long_rows(30, 45.0, 5, throttle=None)
+        self.assertIsNone(thermal.summarize_long(rows)["throttle_s_per_h"])
+
+    def test_load_child_ignores_sigint(self):
+        import signal, time
+        procs = thermal.start_load(1)
+        try:
+            time.sleep(0.3)
+            os.kill(procs[0].pid, signal.SIGINT)
+            time.sleep(0.5)
+            self.assertTrue(procs[0].is_alive())     # Strg+C beendet nur den Testprozess, der raeumt auf
+        finally:
+            thermal.stop_load(procs)
+
+    def test_run_test_stop_callback(self):
+        for r in fixed_test_rows():
+            thermal.append("after", "test", r)
+        n = []
+        ok = thermal.run_test("after", stages=[("idle", 3)], interval=0.5, allow_battery=True,
+                              on_row=n.append, stop=lambda: len(n) >= 2)
+        self.assertFalse(ok)
+        self.assertLess(len(n), 4)
+        self.assertEqual(len(thermal.read_rows("after", "test")), len(fixed_test_rows()))
+
+    def test_battery_points_not_in_buckets(self):
+        from thinktune import i18n
+        rows = long_rows(30, 45.0, 5) + long_rows(10, 60.0, 5, start=1000, ac=0)
+        s = thermal.summarize_long(rows)
+        self.assertEqual(s["buckets"]["idle"]["n"], 30)
+        self.assertEqual(s["buckets"]["idle"]["temp"], 45.0)
+        for r in rows:
+            thermal.append("before", "long", r)
+        i18n.LANG = "en"
+        self.assertIn("not included", thermal.report_text(thermal.compare()))
+
+    def test_record_error_roundtrip(self):
+        old = thermal.ERROR_FILE
+        thermal.ERROR_FILE = os.path.join(self.tmp.name, "run", "err")
+        try:
+            self.assertIsNone(thermal.record_error())
+            thermal.set_record_error("No space left on device")
+            self.assertIn("No space", thermal.record_error())
+            thermal.set_record_error(None)
+            self.assertIsNone(thermal.record_error())
+        finally:
+            thermal.ERROR_FILE = old
+
+    def test_report_base_unique(self):
+        now = 1764633600
+        a = thermal.report_base(now)
+        write(a + ".txt", "x")
+        b = thermal.report_base(now)
+        self.assertNotEqual(a, b)
+        self.assertTrue(b.endswith("-2"))
+
+    def test_cli_localized_phase(self):
+        import contextlib, io
+        from thinktune import i18n, thermal_cli
+        i18n.LANG = "de"
+        thermal.start_phase("before")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            thermal_cli.main(["status"])
+        self.assertIn("vorher", out.getvalue())
+        self.assertNotIn("Aktive Phase: before", out.getvalue())
+        help_out = io.StringIO()
+        with contextlib.redirect_stdout(help_out):
+            try:
+                thermal_cli.main(["test", "--help"])
+            except SystemExit:
+                pass
+        self.assertIn("Akku", help_out.getvalue())
 
 
 if __name__ == "__main__":

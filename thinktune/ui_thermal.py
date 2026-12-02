@@ -89,6 +89,7 @@ class ThermalPage(Gtk.Box):
             b = Gtk.Button(label=label)
             b.connect("clicked", fn)
             bb.pack_start(b, False, False, 0)
+        self.new_btn = b
         box.pack_start(bb, False, False, 0)
         box.pack_start(dim(T("Daten: ", "Data: ") + thermal.DIR), False, False, 0)
 
@@ -154,10 +155,16 @@ class ThermalPage(Gtk.Box):
                 r["tbtn"].set_label(T("Test wiederholen", "Repeat test") if t else T("Festen Test starten",
                                                                                       "Start fixed test"))
                 r["tbtn"].set_sensitive(self.proc is None)
-        self.rec.set_text(T("Aufzeichnung: ", "Recorder: ") + (
-            T("läuft (Panel-Symbol)", "running (panel icon)") if autostart.running(thermal.RECORD_LOCK)
-            else T("läuft nicht – Panel-Symbol starten (Profile → Panel-Symbol)",
-                   "not running – start the panel icon (Profiles → Panel icon)")))
+        self.new_btn.set_sensitive(self.proc is None)
+        err = thermal.record_error()
+        if err and autostart.running(thermal.RECORD_LOCK):
+            status = T("Fehler beim Schreiben – %s", "write error – %s") % err
+        elif autostart.running(thermal.RECORD_LOCK):
+            status = T("läuft (Panel-Symbol)", "running (panel icon)")
+        else:
+            status = T("läuft nicht – Panel-Symbol starten (Profile → Panel-Symbol)",
+                       "not running – start the panel icon (Profiles → Panel icon)")
+        self.rec.set_text(T("Aufzeichnung: ", "Recorder: ") + status)
 
     def draw_bars(self, w, cr):
         a = w.get_allocation()
@@ -224,15 +231,15 @@ class ThermalPage(Gtk.Box):
             return
         env = dict(os.environ, PYTHONPATH=PKG_PARENT + os.pathsep + os.environ.get("PYTHONPATH", ""))
         code = "import sys; from thinktune.thermal_cli import main; sys.exit(main(sys.argv[1:]))"
-        self.proc = subprocess.Popen([sys.executable, "-c", code, "test", ph], env=env,
+        # --with-parent: Test bricht ab, wenn ThinkTune abstuerzt (sonst liefe die Last 18 min verwaist weiter)
+        self.proc = subprocess.Popen([sys.executable, "-c", code, "test", ph, "--with-parent"], env=env,
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         self.proc_phase, self.proc_start = ph, time.time()
         self.refresh()
 
     def save_report(self, *_a):
-        day = time.strftime("%Y-%m-%d")
         os.makedirs(thermal.DIR, exist_ok=True)
-        base = os.path.join(thermal.DIR, "report-" + day)
+        base = thermal.report_base()            # nie ein frueheres Protokoll ueberschreiben
         with open(base + ".txt", "w") as f:
             f.write(thermal.report_text(thermal.compare()))
         thermal_draw.save_png(base + ".png", thermal.compare())
