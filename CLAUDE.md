@@ -51,7 +51,7 @@ CI: `.github/workflows/ci.yml` (Tests, GUI-Test unter xvfb, shellcheck, .deb als
 |---|---|
 | `app.py` | `build_window`: Fenster, gruppierte Seitenleiste (`groups`: Übersicht/Energie/Eingabe/System/Hilfe; interne Namen = `--page`), `--apply` (Autostart: TrackPoint + Akku-Verlauf), `--tray` |
 | `ui_system`, `ui_monitor`, `ui_profiles`, `ui_thinkpad`, `ui_fan`, `ui_battery`, `ui_energy`, `ui_trackpoint`, `ui_touchpad`, `ui_gestures`, `ui_sleep`, `ui_disk`, `ui_backup`, `ui_security`, `ui_firmware`, `ui_dualboot`, `ui_wartung` | je eine Seite (17) |
-| `tray.py` | Panel-Symbol: XApp.StatusIcon → AyatanaAppIndicator3 → Gtk.StatusIcon |
+| `tray.py` | Panel-Symbol: XApp.StatusIcon → AyatanaAppIndicator3 → Gtk.StatusIcon; alle 15 s `thermal.tick()` (Aufzeichnung Temperaturvergleich), Tooltip zeigt aktive Phase |
 | `widgets.py` | `Chart` (Cairo-Liniendiagramm) |
 | `common.py` | `page`, `heading`, `dim`, `msg`, `run_async`, `textview`, Distro-Erkennung, `install_cmd` |
 

@@ -91,6 +91,16 @@ class TestPages(unittest.TestCase):
         t.update()
         self.assertGreater(len(t.menu.get_children()), 5)
 
+    def test_tray_thermal_tick_survives_errors(self):
+        from thinktune import tray, thermal
+        t = tray.Tray()
+        old = thermal.tick
+        thermal.tick = lambda: 1 / 0
+        try:
+            self.assertTrue(t.thermal_tick())       # Fehler darf den Takt nicht beenden
+        finally:
+            thermal.tick = old
+
 
 if __name__ == "__main__":
     unittest.main()

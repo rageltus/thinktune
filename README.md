@@ -25,7 +25,7 @@ Everything in one place instead of config files. The UI is available in English 
 | Dual boot | Clock sync with Windows, fast-startup hint, NTFS partitions |
 | Maintenance & BIOS | Notes for the ThinkPad 13 (parts, screws, thermal paste, BIOS tips) |
 
-**Panel icon:** starts at login by default (switch off under Profiles → Panel icon). `thinktune --tray` shows temperature and power in the panel, switches profiles via its menu and opens ThinkTune. Uses XApp (Linux Mint), AyatanaAppIndicator or GtkStatusIcon – whatever is available.
+**Panel icon:** records the thermal comparison while a phase is active (see below). Starts at login by default (switch off under Profiles → Panel icon). `thinktune --tray` shows temperature and power in the panel, switches profiles via its menu and opens ThinkTune. Uses XApp (Linux Mint), AyatanaAppIndicator or GtkStatusIcon – whatever is available.
 
 TLP changes are written **only as deviations from the defaults** to `/etc/tlp.d/99-thinktune.conf` (via `pkexec`, with a backup). Original files stay untouched.
 
