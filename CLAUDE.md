@@ -27,7 +27,7 @@ THINKTUNE_LANG=en bin/thinktune                  # Sprache erzwingen
 ```
 Abhängigkeiten zum Testen: `python3-gi python3-gi-cairo gir1.2-gtk-3.0 xvfb`. Ohne `python3-gi-cairo`
 zeichnen die Diagramme nicht (Fehler „foreign struct converter for cairo.Context").
-CI: `.github/workflows/ci.yml` (Tests, GUI-Test unter xvfb, shellcheck, .deb als Artefakt).
+CI: `.github/workflows/ci.yml` (Tests, GUI-Test unter xvfb, shellcheck, .deb als Artefakt; Tag `v*` → GitHub-Release mit .deb).
 
 ## Aufbau
 **Regel:** Logik in GTK-freien Modulen (testbar), Oberfläche in `ui_*.py`.
@@ -75,9 +75,10 @@ Seiten ohne eigenen ScrolledWindow werden in `app.py` eingewickelt (Liste dort p
 ## Stand / offen
 | Thema | Stand |
 |---|---|
-| Am Gerät | 0.2.0 per `install.sh` installiert, startet und läuft (Rückmeldung 02.12.2026). Einzelne Seiten noch nicht systematisch am Gerät durchgetestet |
-| Ungetestet am Gerät | pkexec-Abläufe (Profile, Lüfter, Standby-Hook, Import), thinkfan-Einrichtung, Tray unter Cinnamon (XApp), Firmware-Update im Terminal |
+| Am Gerät | 0.2.1 per `install.sh` installiert, Panel-Symbol (XApp, symbolisch) läuft, TrackPoint-Wächter am Gerät geprüft (02.12.2026). Einzelne Seiten noch nicht systematisch am Gerät durchgetestet |
+| Ungetestet am Gerät | pkexec-Abläufe (Profile, Lüfter, Standby-Hook, Import), thinkfan-Einrichtung, Firmware-Update im Terminal, Temperaturvergleich (fester Test 18 min, 3-Tage-Phase) |
 | GitHub | Repo angelegt; erster Push über `~/claude_scripteLinux/41-github-push.sh` (Token mit Contents + Workflows) |
 | `ui_wartung.py` | eigene `TEXT_DE`/`TEXT_EN`, ThinkPad-13-spezifisch (Teile, Schrauben, HMM-Seiten) |
-| Ideen | README-Screenshots, GitHub-Release mit .deb, Fedora/Arch real testen, Wayland-Alternative für TrackPoint |
+| Releases | v0.2.1 auf GitHub (CI-Release-Job). Temperaturvergleich steht unter `## Unreleased` im CHANGELOG |
+| Ideen | README-Screenshots, Fedora/Arch real testen, Wayland-Alternative für TrackPoint |
 | Verwandt | Tray-Icons von KeePassXC/Synology Drive passend zu hellem/dunklem Theme (separates Skript `42-tray-icons.sh`, nicht Teil von ThinkTune) |
