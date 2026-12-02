@@ -107,6 +107,40 @@ class TestPages(unittest.TestCase):
                 thermal.DIR = old
                 i18n.LANG = "en"
 
+    def test_thermal_poll_cheap_during_test(self):
+        import tempfile
+        sys.path.insert(0, os.path.join(ROOT, "tests"))
+        import test_thermal as tt
+        from thinktune import thermal
+        from thinktune.ui_thermal import ThermalPage
+        old = (thermal.DIR, thermal.compare, thermal.read_rows)
+        with tempfile.TemporaryDirectory() as d:
+            thermal.DIR = d
+            try:
+                for ph in thermal.PHASES:
+                    for r in tt.long_rows(300, 45.0, 5):
+                        thermal.append(ph, "long", r)
+                thermal.append("before", "test-running", {"ts": 1, "temp_c": 61.0, "stage": "load"})
+                w = Gtk.Window()
+                p = ThermalPage()
+                w.add(p)
+                calls = []
+                thermal.compare = lambda: calls.append("compare") or old[1]()
+                thermal.read_rows = lambda *a: calls.append("read_rows") or old[2](*a)
+
+                class Running:
+                    def poll(self):
+                        return None
+                p.proc, p.proc_phase, p.proc_start = Running(), "before", 0
+                for _i in range(5):
+                    p.poll()
+                self.assertEqual(calls, [])                    # waehrend des Tests keine ganzen CSVs lesen
+                self.assertIn("61", p.rows["before"]["tstat"].get_text())
+                p.proc = None
+                w.destroy()
+            finally:
+                thermal.DIR, thermal.compare, thermal.read_rows = old
+
     def test_monitor_runs(self):
         from thinktune.ui_monitor import MonitorPage
         w = Gtk.Window()

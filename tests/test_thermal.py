@@ -414,5 +414,66 @@ class TestCliAndLock(ThermalCase):
             holder.wait()
 
 
+
+class TestReviewFixes(ThermalCase):
+    def tearDown(self):
+        from thinktune import i18n
+        i18n.LANG = "en"
+        super().tearDown()
+
+    def test_aborted_test_keeps_old_file(self):
+        for r in fixed_test_rows():
+            thermal.append("before", "test", r)
+        n_old = len(thermal.read_rows("before", "test"))
+
+        def abort(_row):
+            raise KeyboardInterrupt
+        ok = thermal.run_test("before", stages=[("idle", 2), ("load", 2)], interval=0.5, on_row=abort,
+                              allow_battery=True)
+        self.assertFalse(ok)
+        self.assertEqual(len(thermal.read_rows("before", "test")), n_old)
+        self.assertEqual(thermal.read_rows("before", "test-running"), [])
+        self.assertFalse(os.path.exists(thermal.path("before", "test-running")))
+
+    def test_running_test_visible_while_running(self):
+        seen = []
+
+        def peek(_row):
+            seen.append(thermal.last_row("before", "test-running"))
+        thermal.run_test("before", stages=[("idle", 1)], interval=0.5, on_row=peek, allow_battery=True)
+        self.assertTrue(seen and seen[-1] and seen[-1]["stage"] == "idle")
+        self.assertTrue(thermal.read_rows("before", "test"))
+
+    def test_last_row(self):
+        self.assertIsNone(thermal.last_row("after", "long"))
+        for r in long_rows(500, 44.0, 5):
+            thermal.append("after", "long", r)
+        self.assertEqual(thermal.last_row("after", "long")["ts"], 499 * 15)
+
+    def test_load_survives_forkserver_default(self):
+        import subprocess
+        code = ("import multiprocessing, os, sys, time; sys.path.insert(0, %r)\n"
+                "multiprocessing.set_start_method('forkserver', force=True)\n"
+                "from thinktune import thermal\n"
+                "p = thermal.start_load(1)\n"
+                "time.sleep(1.5)\n"
+                "print(p[0].is_alive(), flush=True)\n"
+                "thermal.stop_load(p)\n" % ROOT)
+        out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=30).stdout
+        self.assertEqual(out.strip(), "True")
+
+    def test_report_mentions_test_on_battery(self):
+        from thinktune import i18n
+        rows = fixed_test_rows()
+        for r in rows[:500]:
+            r["ac"] = 0
+        for r in rows:
+            thermal.append("after", "test", r)
+        s = thermal.summarize_test(thermal.read_rows("after", "test"))
+        self.assertGreater(s["battery_share"], 0.4)
+        i18n.LANG = "en"
+        self.assertIn("fixed test partly on battery", thermal.report_text(thermal.compare()))
+
+
 if __name__ == "__main__":
     unittest.main()

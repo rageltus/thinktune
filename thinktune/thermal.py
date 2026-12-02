@@ -97,7 +97,7 @@ def path(phase, kind):
 
 
 def append(phase, kind, row, fields=None):
-    fields = fields or (FIELDS + list(TEXT_FIELDS) if kind == "test" else FIELDS)
+    fields = fields or (FIELDS + list(TEXT_FIELDS) if kind.startswith("test") else FIELDS)
     p = path(phase, kind)
     os.makedirs(DIR, exist_ok=True)
     new = not os.path.exists(p) or os.path.getsize(p) == 0
@@ -133,6 +133,32 @@ def read_rows(phase, kind):
                 continue
             rows.append(row)
     return rows
+
+
+def last_row(phase, kind):
+    """Letzte vollstaendige Zeile, ohne die ganze Datei zu lesen (fuer Live-Anzeigen)."""
+    try:
+        with open(path(phase, kind), "rb") as f:
+            header = f.readline().decode().strip()
+            f.seek(0, 2)
+            size = f.tell()
+            f.seek(max(0, size - 4096))
+            lines = f.read().decode(errors="ignore").splitlines()
+    except OSError:
+        return None
+    keys = header.split(",")
+    for line in reversed(lines):
+        vals = line.split(",")
+        if len(vals) == len(keys) and line != header:
+            row = {}
+            for k, v in zip(keys, vals):
+                if k in TEXT_FIELDS:
+                    row[k] = v
+                else:
+                    n = sysinfo.num(v) if v != "" else None
+                    row[k] = int(n) if n is not None and k in ("ts", "throttle_ms", "ac") else n
+            return row
+    return None
 
 
 def new_comparison(now=None):
@@ -214,9 +240,11 @@ def _burn(parent):
 
 
 def start_load(n=None):
+    # immer fork: unter forkserver/spawn (Standard ab Python 3.14) waere getppid() nicht der Testprozess
+    ctx = multiprocessing.get_context("fork")
     procs = []
     for _i in range(n or os.cpu_count() or 1):
-        p = multiprocessing.Process(target=_burn, args=(os.getpid(),), daemon=True)
+        p = ctx.Process(target=_burn, args=(os.getpid(),), daemon=True)
         p.start()
         procs.append(p)
     return procs
@@ -234,16 +262,18 @@ def stop_load(procs):
 
 
 def run_test(phase, stages=STAGES, interval=1.0, on_row=None, allow_battery=False):
-    """Fester Test: schreibt DIR/<phase>-test.csv neu. -> True wenn vollstaendig, False bei Abbruch/ohne Netzteil."""
+    """Fester Test: schreibt nach <phase>-test-running.csv und ersetzt <phase>-test.csv erst bei Erfolg.
+    -> True wenn vollstaendig, False bei Abbruch/ohne Netzteil (alter Test bleibt dann erhalten)."""
     if phase not in PHASES:
         raise ValueError("phase must be one of %s" % (PHASES,))
     if not allow_battery and sysinfo.on_ac() is False:
         return False
+    running = path(phase, "test-running")
     try:
-        os.remove(path(phase, "test"))
+        os.remove(running)
     except FileNotFoundError:
         pass
-    procs, times = [], sysinfo.cpu_times()
+    procs, times, ok = [], sysinfo.cpu_times(), False
     try:
         for stage, secs in stages:
             if stage == "load":
@@ -254,17 +284,22 @@ def run_test(phase, stages=STAGES, interval=1.0, on_row=None, allow_battery=Fals
                 time.sleep(max(0.0, nxt - time.monotonic()))
                 row, times = snapshot(times, time.time())
                 row["stage"] = stage
-                append(phase, "test", row)
+                append(phase, "test-running", row)
                 if on_row:
                     on_row(row)
             if stage == "load":
                 stop_load(procs)
                 procs = []
+        ok = True
         return True
     except KeyboardInterrupt:
         return False
     finally:
         stop_load(procs)
+        if ok and os.path.exists(running):
+            os.replace(running, path(phase, "test"))
+        elif os.path.exists(running):
+            os.remove(running)
 
 # ---------- Auswertung ----------
 BUCKETS = [("idle", 0, 10), ("mid", 10, 50), ("high", 50, 101)]
@@ -312,6 +347,8 @@ def summarize_test(rows):
            "max_temp": max((r["temp_c"] for r in rows if r.get("temp_c") is not None), default=None),
            "load_mhz": _median(r.get("mhz") for r in load), "throttle_s": None, "cooldown_s": None,
            "when": rows[0]["ts"] if rows else None}
+    acs = [r["ac"] for r in rows if r.get("ac") is not None]
+    out["battery_share"] = acs.count(0) / len(acs) if acs else 0.0
     if load:
         end = load[-1]["ts"]
         out["load_temp"] = _median(r.get("temp_c") for r in load if r["ts"] >= end - 300)
@@ -407,6 +444,9 @@ def report_text(cmp):
                                                                                                  la["hours"]):
         L.append("- " + T("Die Phasen sind sehr unterschiedlich lang.", "The phases differ a lot in length."))
     for ph, t in (("before", tb), ("after", ta)):
+        if t and t.get("battery_share"):
+            L.append("- %s: %s" % (names[ph], T("fester Test teilweise im Akkubetrieb – nicht vergleichbar.",
+                                                 "fixed test partly on battery – not comparable.")))
         if not t:
             L.append("- %s: %s" % (names[ph], T("fester Test fehlt.", "fixed test missing.")))
     return "\n".join(L) + "\n"

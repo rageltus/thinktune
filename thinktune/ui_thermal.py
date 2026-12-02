@@ -99,11 +99,37 @@ class ThermalPage(Gtk.Box):
 
     # ---------- Anzeige ----------
     def refresh(self):
+        """Volle Aktualisierung: CSVs lesen, Vergleich rechnen, Ergebnisse zwischenspeichern."""
+        self.mtimes = self._mtimes()
+        self.counts = {ph: len(thermal.read_rows(ph, "long")) for ph in thermal.PHASES}
+        self.tests = {}
+        for ph in thermal.PHASES:
+            t = thermal.read_rows(ph, "test")
+            self.tests[ph] = t[0]["ts"] if t else None
+        self.cmp = thermal.compare()
+        self.series = thermal_draw.line_series()
+        self.tv.get_buffer().set_text(thermal.report_text(self.cmp))
+        self.bars.queue_draw()
+        self.lines.queue_draw()
+        self.show_status()
+
+    def _mtimes(self):
+        out = []
+        for ph in thermal.PHASES:
+            for kind in ("long", "test"):
+                try:
+                    out.append(os.path.getmtime(thermal.path(ph, kind)))
+                except OSError:
+                    out.append(None)
+        return out
+
+    def show_status(self):
+        """Nur Statuszeilen – liest state.json und hoechstens das Ende der laufenden Test-Datei."""
         st = thermal.load_state()
         if not self.note.has_focus():
             self.note.set_text(st.get("note") or "")
         for ph, r in self.rows.items():
-            n = len(thermal.read_rows(ph, "long"))
+            n = self.counts.get(ph, 0)
             if st["phase"] == ph:
                 r["status"].set_text(T("läuft seit %s · endet %s · %d Messpunkte",
                                        "running since %s · ends %s · %d points")
@@ -114,16 +140,17 @@ class ThermalPage(Gtk.Box):
                                                                                       "not started yet"))
                 r["run"].set_label(T("Starten", "Start"))
             r["days"].set_sensitive(st["phase"] != ph)
-            t = thermal.read_rows(ph, "test")
             if self.proc and self.proc_phase == ph:
-                last = t[-1] if t else None
+                last = thermal.last_row(ph, "test-running")
                 mins = (time.time() - self.proc_start) / 60
                 r["tstat"].set_text(T("Fester Test läuft: %.0f/18 min · %s · %s °C",
                                       "Fixed test running: %.0f/18 min · %s · %s °C")
                                     % (mins, last["stage"] if last else "–", last["temp_c"] if last else "–"))
                 r["tbtn"].set_label(T("Abbrechen", "Cancel"))
+                r["tbtn"].set_sensitive(True)
             else:
-                r["tstat"].set_text(T("Fester Test: ", "Fixed test: ") + (_when(t[0]["ts"]) if t else "–"))
+                t = self.tests.get(ph)
+                r["tstat"].set_text(T("Fester Test: ", "Fixed test: ") + _when(t))
                 r["tbtn"].set_label(T("Test wiederholen", "Repeat test") if t else T("Festen Test starten",
                                                                                       "Start fixed test"))
                 r["tbtn"].set_sensitive(self.proc is None)
@@ -131,10 +158,6 @@ class ThermalPage(Gtk.Box):
             T("läuft (Panel-Symbol)", "running (panel icon)") if autostart.running(thermal.RECORD_LOCK)
             else T("läuft nicht – Panel-Symbol starten (Profile → Panel-Symbol)",
                    "not running – start the panel icon (Profiles → Panel icon)")))
-        self.cmp = thermal.compare()
-        self.tv.get_buffer().set_text(thermal.report_text(self.cmp))
-        self.bars.queue_draw()
-        self.lines.queue_draw()
 
     def draw_bars(self, w, cr):
         a = w.get_allocation()
@@ -144,17 +167,23 @@ class ThermalPage(Gtk.Box):
 
     def draw_lines(self, w, cr):
         a = w.get_allocation()
-        thermal_draw.draw_lines(cr, a.width, a.height, thermal_draw.line_series(), fg=_fg(w),
+        thermal_draw.draw_lines(cr, a.width, a.height, getattr(self, "series", []), fg=_fg(w),
                                 title=T("Fester Test: Temperaturverlauf", "Fixed test: temperature curve"))
 
     def poll(self):
-        """Alle 2 s: waehrend eines Tests neu anzeigen, sonst nur alle 30 s (CSV lesen kostet CPU)."""
+        """Alle 2 s. Waehrend eines Tests nur Statuszeilen (ganze CSVs lesen kostet CPU und waermt das Geraet);
+        sonst alle 30 s, und neu gerechnet wird nur, wenn sich Dateien geaendert haben."""
         self.polls = getattr(self, "polls", 0) + 1
         if self.proc and self.proc.poll() is not None:
             self.proc = None
             self.refresh()
-        elif self.proc or self.polls % 15 == 0:
-            self.refresh()
+        elif self.proc:
+            self.show_status()
+        elif self.polls % 15 == 0:
+            if self._mtimes() != self.mtimes:
+                self.refresh()
+            else:
+                self.show_status()
         return True
 
     # ---------- Aktionen ----------
