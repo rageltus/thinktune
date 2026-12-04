@@ -1,7 +1,7 @@
 # ThinkTune – Arbeitsnotizen für Claude Code
 
 GTK-3-Einstellungswerkzeug für ThinkPads unter Linux (Python 3, PyGObject). Oberfläche Deutsch/Englisch.
-Repo: https://github.com/rageltus/thinktune · Lizenz MIT · Version in `thinktune/__init__.py` (aktuell 0.2.1; Release: Tag `vX.Y.Z` pushen → CI baut .deb und legt GitHub-Release mit Abschnitt aus `CHANGELOG.md` an).
+Repo: https://github.com/rageltus/thinktune · Lizenz MIT · Version in `thinktune/__init__.py` (aktuell 0.3.0; Release: Tag `vX.Y.Z` pushen → CI baut .deb und legt GitHub-Release mit Abschnitt aus `CHANGELOG.md` an).
 
 ## Zusammenarbeit
 - Antworten auf **Deutsch**, knapp, Tabellen bevorzugt, immer den pragmatischen Weg nennen, Datenschutz beachten.
@@ -81,10 +81,10 @@ Seiten ohne eigenen ScrolledWindow werden in `app.py` eingewickelt (Liste dort p
 ## Stand / offen
 | Thema | Stand |
 |---|---|
-| Am Gerät | 0.2.1 per `install.sh` installiert, Panel-Symbol (XApp, symbolisch) läuft, TrackPoint-Wächter am Gerät geprüft (02.12.2026). Einzelne Seiten noch nicht systematisch am Gerät durchgetestet |
+| Am Gerät | 0.3.0 per `install.sh` installiert (04.12.2026), Panel-Symbol (XApp, symbolisch) läuft, TrackPoint-Wächter am Gerät geprüft (02.12.2026). Einzelne Seiten noch nicht systematisch am Gerät durchgetestet |
 | Ungetestet am Gerät | pkexec-Abläufe (Profile, Lüfter, Lüfter-Boost, Reise-Modus, SMART-Abfrage, Standby-Hook, Import), thinkfan-Einrichtung, Firmware-Update im Terminal, Temperaturvergleich (fester Test 18 min, 3-Tage-Phase) |
 | GitHub | Repo angelegt; erster Push über `~/claude_scripteLinux/41-github-push.sh` (Token mit Contents + Workflows) |
 | `ui_wartung.py` | eigene `TEXT_DE`/`TEXT_EN`, ThinkPad-13-spezifisch (Teile, Schrauben, HMM-Seiten) |
-| Releases | v0.2.1 auf GitHub (CI-Release-Job). Temperaturvergleich steht unter `## Unreleased` im CHANGELOG |
+| Releases | v0.3.0 auf GitHub (CI-Release-Job): Temperaturvergleich, Lüfter-Boost, Restlaufzeit, Panel-Werte, Warnungen, Kamera/Mikrofon, Reise-Modus, Akku-Prognose, SMART-Zusammenfassung |
 | Ideen | Aufräumen (Paket-Cache, Journal, alte Kernel, Vorschaubilder) – vom Nutzer auf später gelegt; Profil-Automatik; Verbrauch pro Tag; README-Screenshots, Fedora/Arch real testen, Wayland-Alternative für TrackPoint |
 | Verwandt | Tray-Icons von KeePassXC/Synology Drive passend zu hellem/dunklem Theme (separates Skript `42-tray-icons.sh`, nicht Teil von ThinkTune) |

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 **New**
 - Warnings page: desktop notifications for CPU temperature, time left, battery level, memory, system disk and SSD temperature with your own limits; checked by the panel icon every 5 s, no false alarms from short spikes.
