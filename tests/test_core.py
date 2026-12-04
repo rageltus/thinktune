@@ -1,5 +1,5 @@
 """Tests fuer die Logik ohne GTK. Start: python3 -m unittest discover -s tests"""
-import ast, glob, json, os, sys, tempfile, unittest
+import ast, glob, json, os, subprocess, sys, tempfile, time, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -120,6 +120,103 @@ class TestFan(unittest.TestCase):
         c = fanctl.make_conf("balanced")
         self.assertIn("tpacpi: /proc/acpi/ibm/fan", c)
         self.assertIn("  - [7, 76, 32767]", c)
+
+
+
+class TestFanBoost(unittest.TestCase):
+    """Luefter kurz hochdrehen: Stufe + Dauer waehlbar, Watchdog als Sicherheitsnetz."""
+
+    def test_argv_validates(self):
+        from thinktune import fanctl
+        a = fanctl.boost_argv(60, "5", fan="/f", state="/s")
+        self.assertEqual(a[:3], ["pkexec", "sh", "-c"])
+        self.assertEqual(a[4:], ["sh", "60", "5", "/f", "/s"])
+        self.assertIs(a[3], fanctl.BOOST_SNIPPET)          # Werte nie im Befehl, nur als Argumente
+        fanctl.boost_argv(600, "full-speed")
+        for bad in [(29, "5"), (601, "5"), ("60", "5"), (True, "5"), (60, "8"), (60, "0"), (60, "auto"),
+                    (60, "5; reboot")]:
+            with self.assertRaises(ValueError):
+                fanctl.boost_argv(*bad)
+
+    def test_durations_and_levels(self):
+        from thinktune import fanctl
+        self.assertTrue(all(fanctl.BOOST_MIN <= d <= fanctl.BOOST_MAX for d in fanctl.BOOST_DURATIONS))
+        self.assertIn(60, fanctl.BOOST_DURATIONS)
+        self.assertIn(120, fanctl.BOOST_DURATIONS)
+        self.assertEqual(fanctl.BOOST_LEVELS[-1], "full-speed")
+
+    def _env(self, d, active):
+        stub = os.path.join(d, "systemctl")
+        with open(stub, "w") as f:
+            f.write('#!/bin/sh\necho "$*" >> "%s/sc.log"\n[ "$1" = is-active ] && exit %d\nexit 0\n'
+                    % (d, 0 if active else 3))
+        os.chmod(stub, 0o755)
+        return dict(os.environ, PATH=d + os.pathsep + os.environ["PATH"])
+
+    def _wait_gone(self, path, limit=10):
+        t = time.time()
+        while os.path.exists(path) and time.time() - t < limit:
+            time.sleep(0.1)
+
+    def test_snippet_runs_and_returns_to_auto(self):
+        from thinktune import fanctl
+        with tempfile.TemporaryDirectory() as d:
+            fan, st = os.path.join(d, "fan"), os.path.join(d, "boost")
+            open(fan, "w").close()
+            env = self._env(d, active=True)
+            r = subprocess.run(["sh", "-c", fanctl.BOOST_SNIPPET, "sh", "2", "4", fan, st], env=env, timeout=10)
+            self.assertEqual(r.returncode, 0)
+            self.assertEqual(open(fan).read().strip(), "level 4")
+            b = fanctl.boost_state(st)
+            self.assertEqual(b["level"], "4")
+            self.assertTrue(0 < b["remaining"] <= 2)
+            self._wait_gone(st)
+            time.sleep(0.3)
+            self.assertFalse(os.path.exists(st))
+            self.assertEqual(open(fan).read().strip(), "watchdog 0")
+            log = open(os.path.join(d, "sc.log")).read().split("\n")
+            self.assertIn("stop thinkfan", log)
+            self.assertIn("start thinkfan", log)          # thinkfan lief vorher -> wieder an
+
+    def test_snippet_rejects_bad_values(self):
+        from thinktune import fanctl
+        with tempfile.TemporaryDirectory() as d:
+            fan, st = os.path.join(d, "fan"), os.path.join(d, "boost")
+            open(fan, "w").close()
+            env = self._env(d, active=False)
+            for sec, lev in [("abc", "4"), ("0", "4"), ("601", "4"), ("5", "9"), ("5", "4;x")]:
+                r = subprocess.run(["sh", "-c", fanctl.BOOST_SNIPPET, "sh", sec, lev, fan, st], env=env, timeout=10)
+                self.assertEqual(r.returncode, 2, (sec, lev))
+            self.assertEqual(open(fan).read(), "")
+
+    def test_stop_snippet(self):
+        from thinktune import fanctl
+        with tempfile.TemporaryDirectory() as d:
+            fan, st = os.path.join(d, "fan"), os.path.join(d, "boost")
+            open(fan, "w").close()
+            env = self._env(d, active=False)
+            subprocess.run(["sh", "-c", fanctl.BOOST_SNIPPET, "sh", "60", "full-speed", fan, st], env=env, timeout=10)
+            self.assertEqual(open(fan).read().strip(), "level full-speed")
+            a = fanctl.boost_stop_argv(fan=fan, state=st)
+            r = subprocess.run(a[1:], env=env, timeout=10)    # ohne pkexec
+            self.assertEqual(r.returncode, 0)
+            self.assertFalse(os.path.exists(st))
+            self.assertEqual(open(fan).read().strip(), "watchdog 0")
+            self.assertNotIn("start thinkfan", open(os.path.join(d, "sc.log")).read())
+            subprocess.run(["pkill", "-f", st])               # Schleife endet sonst erst nach bis zu 30 s
+
+    def test_boost_state(self):
+        from thinktune import fanctl
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "b")
+            self.assertIsNone(fanctl.boost_state(p))
+            with open(p, "w") as f:
+                f.write("1000 6 0\n")
+            self.assertEqual(fanctl.boost_state(p, now=900), {"remaining": 100, "level": "6"})
+            self.assertIsNone(fanctl.boost_state(p, now=1000))
+            with open(p, "w") as f:
+                f.write("kaputt\n")
+            self.assertIsNone(fanctl.boost_state(p, now=900))
 
 
 class TestProfiles(unittest.TestCase):

@@ -11,7 +11,7 @@ Everything in one place instead of config files. The UI is available in English 
 | Monitor | Live charts (5 min) for CPU temperature, fan, power and CPU load; **power hogs**: top processes and wakeup sources |
 | Profiles | **One-click profiles** Quiet / Balanced / Max. runtime / Performance (TLP + fan together, one password prompt); **export/import settings** to move to a new ThinkPad; panel icon on/off |
 | ThinkPad | Keyboard backlight, lid/button actions, fan, sleep mode, fingerprint status |
-| Fan | Live speed/level/temperature, install thinkfan, Quiet/Balanced/Cool curves, one-click return to firmware control |
+| Fan | Live speed/level/temperature, **short fan boost** (level 1–7 or maximum, 30 s–10 min, then back to automatic), install thinkfan, Quiet/Balanced/Cool curves, one-click return to firmware control |
 | Battery | Health, cycles, Wh, power draw, **runtime estimate and replacement check**, **health history** (daily, local), **charge limit**, one-time full charge |
 | Energy | **All TLP parameters** with explanations, defaults, search and tlp-stat |
 | TrackPoint | Speed, acceleration, middle-button scrolling (persists across reboots) |

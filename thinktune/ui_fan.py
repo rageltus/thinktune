@@ -4,10 +4,11 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, GLib
 from .common import page, heading, dim, msg, run_async, install_cmd
-from .i18n import _
+from .i18n import _, T
 
 from .sysinfo import FAN, fan_status, cpu_temp
 from .fanctl import PROFILES, CONF, MODPROBE, make_conf, control_enabled, APPLY_SNIPPET, OFF_SNIPPET
+from . import fanctl
 
 LABELS = [("quiet", "Leise"), ("balanced", "Ausgewogen"), ("cool", "Kuehl")]
 
@@ -20,6 +21,8 @@ class FanPage(Gtk.Box):
         box.pack_start(heading(_("Luefter")), False, False, 0)
         self.status = Gtk.Label(xalign=0, selectable=True)
         box.pack_start(self.status, False, False, 0)
+        box.pack_start(Gtk.Separator(), False, False, 4)
+        self.build_boost(box)
         box.pack_start(Gtk.Separator(), False, False, 4)
         box.pack_start(heading(_("Luefterkurve (thinkfan)")), False, False, 0)
         warn = Gtk.Label(xalign=0, wrap=True, use_markup=True)
@@ -61,6 +64,7 @@ class FanPage(Gtk.Box):
         if not self.get_mapped() and getattr(self, "_seen", False):
             return True
         self._seen = True
+        self.refresh_boost()
         st = fan_status()
         t = cpu_temp()
         self.status.set_text("%s: %s     %s: %s     %s: %s °C" % (
@@ -83,6 +87,66 @@ class FanPage(Gtk.Box):
         else:
             self.hint.set_text(_("thinkfan laeuft.") if active else _("thinkfan ist bereit, aber nicht aktiv."))
         return True
+
+    def build_boost(self, box):
+        box.pack_start(heading(T("Lüfter kurz hochdrehen", "Short fan boost")), False, False, 0)
+        box.pack_start(dim(T("Dreht den Lüfter für die gewählte Zeit auf eine feste Stufe, danach übernimmt "
+                             "wieder die Automatik (bzw. thinkfan). Hängt etwas, schaltet die Firmware nach "
+                             "spätestens 2 Minuten selbst zurück.",
+                             "Runs the fan at a fixed level for the chosen time, then automatic control "
+                             "(or thinkfan) takes over again. If anything hangs, the firmware switches back by "
+                             "itself within 2 minutes.")), False, False, 0)
+        row = Gtk.Box(spacing=8)
+        self.b_level = Gtk.ComboBoxText()
+        for lv in fanctl.BOOST_LEVELS:
+            self.b_level.append(lv, T("Maximum", "Maximum") if lv == "full-speed" else
+                                T("Stufe %s", "Level %s") % lv)
+        self.b_level.set_active_id("5")
+        self.b_dur = Gtk.ComboBoxText()
+        for sec in fanctl.BOOST_DURATIONS:
+            self.b_dur.append(str(sec), "%d s" % sec if sec < 60 else T("%d min", "%d min") % (sec // 60))
+        self.b_dur.set_active_id("60")
+        self.b_start = Gtk.Button(label=T("Starten", "Start"))
+        self.b_start.connect("clicked", self.on_boost)
+        self.b_stop = Gtk.Button(label=T("Beenden", "Stop"))
+        self.b_stop.connect("clicked", self.on_boost_stop)
+        for w in (Gtk.Label(label=T("Stufe:", "Level:")), self.b_level,
+                  Gtk.Label(label=T("Dauer:", "Duration:")), self.b_dur, self.b_start, self.b_stop):
+            row.pack_start(w, False, False, 0)
+        box.pack_start(row, False, False, 0)
+        self.b_info = Gtk.Label(xalign=0, wrap=True)
+        box.pack_start(self.b_info, False, False, 0)
+
+    def refresh_boost(self):
+        st = fanctl.boost_state()
+        can = fanctl.can_boost()
+        for w in (self.b_level, self.b_dur, self.b_start):
+            w.set_sensitive(can and not st)
+        self.b_stop.set_visible(bool(st))
+        if st:
+            lv = T("Maximum", "Maximum") if st["level"] == "full-speed" else st["level"]
+            self.b_info.set_text(T("Läuft: Stufe %s, noch %d:%02d min", "Running: level %s, %d:%02d min left")
+                                 % (lv, st["remaining"] // 60, st["remaining"] % 60))
+        elif not os.path.exists(FAN):
+            self.b_info.set_text(T("Keine Lüfter-Schnittstelle gefunden.", "No fan interface found."))
+        elif not can:
+            self.b_info.set_text(T("Dafür muss die Lüfter-Steuerung freigeschaltet sein (siehe unten, Neustart "
+                                   "nötig).", "Fan control must be enabled first (see below, reboot needed)."))
+        else:
+            self.b_info.set_text("")
+
+    def on_boost(self, *_a):
+        argv = fanctl.boost_argv(int(self.b_dur.get_active_id()), self.b_level.get_active_id())
+        self.b_start.set_sensitive(False)
+        run_async(argv, lambda rc, o, e: (
+            rc == 0 or msg(self.get_toplevel(), T("Nicht gestartet:\n", "Not started:\n") +
+                           (e or T("Abgebrochen.", "Cancelled.")), Gtk.MessageType.ERROR),
+            self.refresh()), 60)
+
+    def on_boost_stop(self, *_a):
+        run_async(fanctl.boost_stop_argv(), lambda rc, o, e: (
+            rc == 0 or msg(self.get_toplevel(), e or T("Abgebrochen.", "Cancelled."), Gtk.MessageType.ERROR),
+            self.refresh()), 60)
 
     def show_curve(self, *_a):
         key = self.combo.get_active_id() or "balanced"

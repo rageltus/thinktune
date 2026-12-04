@@ -36,7 +36,7 @@ CI: `.github/workflows/ci.yml` (Tests, GUI-Test unter xvfb, shellcheck, .deb als
 |---|---|
 | `tlpconf.py` | TLP lesen (defaults → /etc/tlp.conf → /etc/tlp.d/*), nur Abweichungen schreiben nach `/etc/tlp.d/99-thinktune.conf` (bzw. Altlast `99-thinkpad13.conf`, falls vorhanden). `render_overrides`, `merged_overrides`, `set_params`, `INSTALL_SNIPPET` |
 | `sysinfo.py` | /sys, /proc: Akku (Wh, Watt, `verdict`), Temperatur, Lüfter, CPU-/Prozess-Zeiten, Interrupts. Pfade (`PS`, `PROC` …) als Modulvariablen für Tests |
-| `fanctl.py` | thinkfan: Profile quiet/balanced/cool, `make_conf`, `APPLY_SNIPPET`, `OFF_SNIPPET` |
+| `fanctl.py` | thinkfan: Profile quiet/balanced/cool, `make_conf`, `APPLY_SNIPPET`, `OFF_SNIPPET`; Boost: `boost_argv(sek, stufe)` (30–600 s, Stufe 1–7/`full-speed`), `BOOST_SNIPPET` (Watchdog 120 s + Stufe, Hintergrundschleife erneuert alle 30 s, danach `level auto`/`watchdog 0`, thinkfan ggf. wieder an), `boost_stop_argv`, `boost_state` (Zustand `/run/thinktune-fan-boost`: „Ende Stufe thinkfan“), `can_boost` (braucht `fan_control=1`) |
 | `thermal.py` | Temperaturvergleich vorher/nachher: Sensor-Snapshot (Temp, Lüfter, Last, MHz, Drosselung, Netz), Phasen in `~/.local/share/thinktune/thermal/state.json`, CSV je Phase (`before|after-long|test.csv`), `Recorder.tick` (15 s, Lücke > 60 s verworfen, Auto-Ende), `new_comparison` (Archiv); Auswertung `summarize_long` (Laststufen idle/mid/high, Drosselung s/h, Akkuanteil, Testzeiten ausgeschlossen), `summarize_test`, `compare`, `report_text` (DE/EN); fester Test `run_test` (3/10/5 min, 1 s; schreibt `<phase>-test-running.csv`, ersetzt `<phase>-test.csv` nur bei Erfolg; Last per `start_load` mit fork-Kontext: Kinder beenden sich selbst, wenn der Elternprozess stirbt); `last_row` liest nur das Dateiende (Live-Anzeige); Drosselung je physischem Kern einmal (None ohne Zähler); Alltags-Mediane nur Netzbetrieb; Schreibfehler der Aufzeichnung über `set_record_error`/`record_error` (Datei in `$XDG_RUNTIME_DIR`); `report_base` überschreibt nie |
 | `thermal_draw.py` | nur cairo: `draw_bars`, `draw_lines`, `bar_groups`, `line_series`, `save_png` (900×620) – GUI und Protokoll-PNG zeichnen identisch |
 | `autostart.py` | Panel-Symbol: Autostart-Eintrag (`Hidden=true` statt Löschen = Abwahl bleibt), Einzelinstanz per Lock in `$XDG_RUNTIME_DIR`, `start_tray` |
@@ -76,7 +76,7 @@ Seiten ohne eigenen ScrolledWindow werden in `app.py` eingewickelt (Liste dort p
 | Thema | Stand |
 |---|---|
 | Am Gerät | 0.2.1 per `install.sh` installiert, Panel-Symbol (XApp, symbolisch) läuft, TrackPoint-Wächter am Gerät geprüft (02.12.2026). Einzelne Seiten noch nicht systematisch am Gerät durchgetestet |
-| Ungetestet am Gerät | pkexec-Abläufe (Profile, Lüfter, Standby-Hook, Import), thinkfan-Einrichtung, Firmware-Update im Terminal, Temperaturvergleich (fester Test 18 min, 3-Tage-Phase) |
+| Ungetestet am Gerät | pkexec-Abläufe (Profile, Lüfter, Lüfter-Boost, Standby-Hook, Import), thinkfan-Einrichtung, Firmware-Update im Terminal, Temperaturvergleich (fester Test 18 min, 3-Tage-Phase) |
 | GitHub | Repo angelegt; erster Push über `~/claude_scripteLinux/41-github-push.sh` (Token mit Contents + Workflows) |
 | `ui_wartung.py` | eigene `TEXT_DE`/`TEXT_EN`, ThinkPad-13-spezifisch (Teile, Schrauben, HMM-Seiten) |
 | Releases | v0.2.1 auf GitHub (CI-Release-Job). Temperaturvergleich steht unter `## Unreleased` im CHANGELOG |
