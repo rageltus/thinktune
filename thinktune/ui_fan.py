@@ -101,11 +101,13 @@ class FanPage(Gtk.Box):
         for lv in fanctl.BOOST_LEVELS:
             self.b_level.append(lv, T("Maximum", "Maximum") if lv == "full-speed" else
                                 T("Stufe %s", "Level %s") % lv)
-        self.b_level.set_active_id("5")
+        pl, ps = fanctl.load_boost_prefs()      # zuletzt gewaehlt (auch fuer das Panel-Menue)
+        self.b_level.set_active_id(pl)
         self.b_dur = Gtk.ComboBoxText()
         for sec in fanctl.BOOST_DURATIONS:
             self.b_dur.append(str(sec), "%d s" % sec if sec < 60 else T("%d min", "%d min") % (sec // 60))
-        self.b_dur.set_active_id("60")
+        if not self.b_dur.set_active_id(str(ps)):
+            self.b_dur.set_active_id("60")
         self.b_start = Gtk.Button(label=T("Starten", "Start"))
         self.b_start.connect("clicked", self.on_boost)
         self.b_stop = Gtk.Button(label=T("Beenden", "Stop"))
@@ -136,7 +138,12 @@ class FanPage(Gtk.Box):
             self.b_info.set_text("")
 
     def on_boost(self, *_a):
-        argv = fanctl.boost_argv(int(self.b_dur.get_active_id()), self.b_level.get_active_id())
+        sec, lv = int(self.b_dur.get_active_id()), self.b_level.get_active_id()
+        argv = fanctl.boost_argv(sec, lv)
+        try:
+            fanctl.save_boost_prefs(lv, sec)
+        except OSError:
+            pass
         self.b_start.set_sensitive(False)
         run_async(argv, lambda rc, o, e: (
             rc == 0 or msg(self.get_toplevel(), T("Nicht gestartet:\n", "Not started:\n") +

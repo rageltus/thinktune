@@ -29,7 +29,7 @@ class TestTrayCfg(unittest.TestCase):
         v = {"temp": 45.4, "power": 7.25, "time": 3 * 3600 + 12 * 60, "charge": None, "percent": 78,
              "fan": 3100, "load": 12.3, "mhz": 1795, "ram": 42.4, "ramgb": 3.26, "swap": None,
              "ssd": None, "boost": 75, "loadavg": 1.234, "disk": 43.9, "net": (850, 1.5e6), "wifi": 77.1,
-             "bright": 54.8, "profile": "Leise"}
+             "bright": 54.8, "profile": "Leise", "privacy": (True, False)}
         self.assertEqual(C.label(v, ["time", "temp", "power"]), "45°C  7.2 W  3:12 h")
         self.assertEqual(C.label(v, ["charge"]), "")
         from thinktune import i18n
@@ -37,7 +37,8 @@ class TestTrayCfg(unittest.TestCase):
         try:
             self.assertEqual(C.label(v, C.KEYS),
                              "45°C  7.2 W  3:12 h  Akku 78 %  3100 rpm  Boost 1:15  CPU 12 %  Last 1.23  1.8 GHz  "
-                             "RAM 42 %  RAM 3.3 GB  / 44 %  ↓850 B ↑1.5 M  WLAN 77 %  ☀55 %  Leise")
+                             "RAM 42 %  RAM 3.3 GB  / 44 %  ↓850 B ↑1.5 M  WLAN 77 %  ● Kamera  ☀55 %  Leise")
+            self.assertIsNone(C.fmt("privacy", (False, False)))
             self.assertEqual(C.label(v, ["temp", "power"], sep=" · "), "45°C · 7.2 W")
         finally:
             i18n.LANG = old

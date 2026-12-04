@@ -5,6 +5,8 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, GLib
 from . import sysinfo as S, profiles as P, history, autostart, thermal, battime, traycfg, fanctl
+from . import alerts, privacy, charge
+from .common import run_async
 from .i18n import T
 from .ui_profiles import NAMES
 
@@ -43,6 +45,10 @@ class Tray:
         self.items_mtime = None                 # Werte neben dem Symbol: traycfg, bei Aenderung neu gelesen
         self.prev_cpu = S.cpu_times()
         self.prev_net = (time.time(), S.net_bytes())
+        self.watch = alerts.Watcher()           # Warnungen per Benachrichtigung
+        self.alert_mtime, self.alert_cfg = None, alerts.defaults()
+        self.cam, self.mic = [], []             # Kamera/Mikrofon-Nutzer beim letzten Blick
+        self.stop_cfg, self.stop_ts = None, 0   # in TLP eingestellte Ladegrenze (gecacht, 60 s)
         self.menu = Gtk.Menu()
         self.build_menu()
         if self.kind == "xapp":
@@ -84,6 +90,17 @@ class Tray:
             it.connect("activate", self.on_profile, key)
             self.menu.append(it)
         self.menu.append(Gtk.SeparatorMenuItem())
+        self.m_boost = Gtk.MenuItem(label="…")
+        self.m_boost.connect("activate", self.on_boost)
+        self.m_boost_stop = Gtk.MenuItem(label=T("Lüfter-Boost beenden", "Stop fan boost"))
+        self.m_boost_stop.connect("activate", self.on_boost_stop)
+        self.m_travel = Gtk.MenuItem(label=T("Reise-Modus: einmal auf 100 % laden", "Travel mode: charge to 100 % once"))
+        self.m_travel.connect("activate", self.on_travel)
+        self.m_restore = Gtk.MenuItem(label="…")
+        self.m_restore.connect("activate", self.on_restore)
+        for it in (self.m_boost, self.m_boost_stop, self.m_travel, self.m_restore):
+            self.menu.append(it)
+        self.menu.append(Gtk.SeparatorMenuItem())
         op = Gtk.MenuItem(label=T("ThinkTune öffnen", "Open ThinkTune"))
         op.connect("activate", lambda *_a: self.open_app())
         self.menu.append(op)
@@ -91,6 +108,77 @@ class Tray:
         q.connect("activate", lambda *_a: Gtk.main_quit())
         self.menu.append(q)
         self.menu.show_all()
+        self.update_menu()
+
+    def update_menu(self, boost=None):
+        """Sichtbarkeit/Texte der Schnellaktionen nach aktuellem Zustand."""
+        can = fanctl.can_boost()
+        lv, sec = fanctl.load_boost_prefs()
+        lvt = T("Maximum", "maximum") if lv == "full-speed" else T("Stufe %s", "level %s") % lv
+        dur = "%d s" % sec if sec < 60 else "%d min" % (sec // 60)
+        self.m_boost.set_label(T("Lüfter-Boost (%s, %s)", "Fan boost (%s, %s)") % (lvt, dur))
+        self.m_boost.set_visible(can and not boost)
+        self.m_boost_stop.set_visible(bool(boost))
+        if self.bat and time.time() - self.stop_ts > 60:
+            self.stop_cfg, self.stop_ts = charge.configured_stop(self.bat), time.time()
+        has_limit = bool(self.bat and self.stop_cfg and self.stop_cfg < 100)
+        travel = has_limit and charge.travel_active(self.bat, configured=self.stop_cfg)
+        self.m_travel.set_visible(has_limit and not travel)
+        self.m_restore.set_visible(travel)
+        if has_limit:
+            self.m_restore.set_label(T("Reise-Modus beenden (Ladegrenze %d %%)", "End travel mode (limit %d %%)")
+                                     % self.stop_cfg)
+        return travel
+
+    def run_root(self, argv, what):
+        def done(rc, _o, e):
+            if rc != 0 and rc != 126:       # 126 = Passwortdialog abgebrochen
+                alerts.notify("ThinkTune", T("%s fehlgeschlagen: %s", "%s failed: %s") % (what, (e or "").strip()[:200]))
+            self.stop_ts = 0
+            self.update()
+        run_async(argv, done, 120)
+
+    def on_boost(self, *_a):
+        lv, sec = fanctl.load_boost_prefs()
+        self.run_root(fanctl.boost_argv(sec, lv), T("Lüfter-Boost", "Fan boost"))
+
+    def on_boost_stop(self, *_a):
+        self.run_root(fanctl.boost_stop_argv(), T("Lüfter-Boost beenden", "Stop fan boost"))
+
+    def on_travel(self, *_a):
+        self.run_root(charge.full_argv(self.bat), T("Reise-Modus", "Travel mode"))
+
+    def on_restore(self, *_a):
+        self.run_root(charge.restore_argv(self.bat), T("Ladegrenze wiederherstellen", "Restore charge limit"))
+
+    def check_privacy(self):
+        """Kamera/Mikrofon pruefen (nur wenn Anzeige oder Meldung gewuenscht) und neue Nutzer melden."""
+        if not (self.alert_cfg["privacy"]["on"] or "privacy" in self.items):
+            self.cam, self.mic = [], []
+            return
+        cam, mic = privacy.camera_users(), privacy.mic_users()
+        if self.alert_cfg["privacy"]["on"]:
+            for title, old, new in ((T("Kamera wird benutzt", "Camera in use"), self.cam, cam),
+                                    (T("Mikrofon wird benutzt", "Microphone in use"), self.mic, mic)):
+                started = privacy.changes(old, new)
+                if started:
+                    alerts.notify(title, ", ".join(started), icon="dialog-information")
+        self.cam, self.mic = cam, mic
+
+    def check_alerts(self, t, r, cap, m):
+        if alerts.mtime() != self.alert_mtime:
+            self.alert_cfg, self.alert_mtime = alerts.load(), alerts.mtime()
+        cfg = self.alert_cfg
+        dis = bool(r and r["state"] == "discharging")
+        vals = {"temp": t,
+                "time": r["seconds"] / 60 if dis and r["seconds"] is not None else None,
+                "percent": S.num(cap) if dis and cap else None,
+                "ram": m.get("percent"),
+                "disk": S.root_usage() if cfg["disk"]["on"] else None,
+                "ssd": S.disk_temp() if cfg["ssd"]["on"] else None}
+        for key, txt in self.watch.check(vals, cfg, time.time()):
+            alerts.notify(T("ThinkTune – Warnung", "ThinkTune – warning"), txt,
+                          urgency="critical" if key in ("temp", "time", "percent") else "normal")
 
     def open_app(self):
         subprocess.Popen([sys.executable, sys.argv[0]])
@@ -151,6 +239,13 @@ class Tray:
                 "disk": S.root_usage, "wifi": S.wifi_quality, "bright": S.brightness}
         for k, fn in lazy.items():
             vals[k] = fn() if k in self.items else None
+        for step in (lambda: self.check_alerts(t, r, cap, m), self.check_privacy):
+            try:
+                step()
+            except Exception:       # Warnungen duerfen das Symbol nie beenden
+                pass
+        vals["privacy"] = (bool(self.cam), bool(self.mic))
+        travel = self.update_menu(boost)
         label = traycfg.label(vals, self.items, self.sep)
         rpm = S.fan_rpm()
         tip = "ThinkTune\n%s: %s\n%s: %s\n%s: %s%%" % (
@@ -162,6 +257,14 @@ class Tray:
                 m["used"], m["total"], m["percent"])
         if r:
             tip += "\n" + battime.describe(r, end)
+        if travel:
+            tip += "\n" + T("Reise-Modus: lädt bis 100 %", "Travel mode: charging to 100 %")
+        if boost:
+            tip += "\n" + T("Lüfter-Boost: noch %d:%02d", "Fan boost: %d:%02d left") % (boost["remaining"] // 60,
+                                                                                    boost["remaining"] % 60)
+        for title, users in ((T("Kamera", "Camera"), self.cam), (T("Mikrofon", "Microphone"), self.mic)):
+            if users:
+                tip += "\n● %s: %s" % (title, ", ".join(privacy.names(users)))
         phase = thermal.load_state().get("phase")
         err = thermal.record_error()
         if phase and err:

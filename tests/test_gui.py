@@ -32,7 +32,7 @@ class TestPages(unittest.TestCase):
              ("ui_gestures", "GesturesPage"), ("ui_sleep", "SleepPage"), ("ui_disk", "DiskPage"),
              ("ui_backup", "BackupPage"), ("ui_security", "SecurityPage"), ("ui_firmware", "FirmwarePage"),
              ("ui_dualboot", "DualBootPage"), ("ui_wartung", "WartungPage"),
-             ("ui_thermal", "ThermalPage")]
+             ("ui_thermal", "ThermalPage"), ("ui_alerts", "AlertsPage"), ("ui_privacy", "PrivacyPage")]
 
     def pump(self, secs=0.3):
         end = GLib.get_monotonic_time() + int(secs * 1e6)
@@ -64,7 +64,7 @@ class TestPages(unittest.TestCase):
                 w.show_all()
                 self.pump(0.3)
                 self.assertEqual(w.stack.get_visible_child_name(), "fan")
-                self.assertEqual(len(w.sidebar_rows), 18)
+                self.assertEqual(len(w.sidebar_rows), 20)
                 for name, row in w.sidebar_rows.items():
                     page = w.stack.get_child_by_name(name)
                     self.assertNotIsInstance(page, Gtk.Label, name)   # Label = Seite ist beim Aufbau gescheitert

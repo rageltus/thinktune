@@ -224,6 +224,21 @@ class BatteryPage(Gtk.Box):
         lm = history.loss_per_month(rows)
         if lm is not None:
             txt += "\n" + T("Verlust: %.2f Prozentpunkte pro Monat", "Loss: %.2f percentage points per month") % lm
+        f = history.forecast(rows)
+        if f["status"] == "short":
+            txt += "\n" + T("Prognose: ab 14 Tagen Verlauf (bisher %d).", "Forecast: from 14 days of history "
+                            "(so far %d).") % f["days"]
+        elif f["status"] == "stable":
+            txt += "\n" + T("Prognose: Kapazität derzeit stabil – kein Tausch absehbar.",
+                            "Forecast: capacity currently stable – no replacement in sight.")
+        elif f["status"] == "below":
+            txt += "\n" + T("Prognose: schon unter 50 % – Tausch lohnt sich.",
+                            "Forecast: already below 50 % – replacement worth it.")
+        else:
+            yrs = f["days_left"] / 365.0
+            txt += "\n" + T("Prognose: unter 50 %% etwa am %s (in %.1f Jahren, Trend −%.2f Punkte/Monat).",
+                            "Forecast: below 50 %% around %s (in %.1f years, trend −%.2f points/month).") % (
+                f["date"], yrs, f["per_month"])
         self.hinfo.set_text(txt)
 
     def apply(self, *_a):

@@ -34,6 +34,7 @@ ITEMS = [
     ("disk",    "memory",  "Systemlaufwerk belegt",     "System disk used",      "/ 100 %"),
     ("net",     "net",     "Datenrate ↓↑",              "Data rate ↓↑",          "↓000 K ↑000 K"),
     ("wifi",    "net",     "WLAN-Signal",               "Wi-Fi signal",          "WLAN 100 %"),
+    ("privacy", "other",   "Kamera/Mikrofon aktiv",     "Camera/mic in use",     "● Kamera Mikro"),
     ("bright",  "other",   "Bildschirmhelligkeit",      "Screen brightness",     "☀100 %"),
     ("profile", "other",   "Aktives Profil",            "Active profile",        "Ausgewogen"),
 ]
@@ -135,6 +136,9 @@ def fmt(key, v):
         return "↓%s ↑%s" % (rate(v[0]), rate(v[1]))
     if key == "wifi":
         return T("WLAN %.0f %%", "Wi-Fi %.0f %%") % v
+    if key == "privacy":       # (Kamera an?, Mikrofon an?) – nur anzeigen, wenn etwas aktiv ist
+        on = [n for n, a in ((T("Kamera", "Cam"), v[0]), (T("Mikro", "Mic"), v[1])) if a]
+        return "● " + " ".join(on) if on else None
     if key == "bright":
         return "☀%.0f %%" % v
     if key == "fan":

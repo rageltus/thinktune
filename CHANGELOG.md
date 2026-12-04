@@ -3,6 +3,11 @@
 ## Unreleased
 
 **New**
+- Warnings page: desktop notifications for CPU temperature, time left, battery level, memory, system disk and SSD temperature with your own limits; checked by the panel icon every 5 s, no false alarms from short spikes.
+- Camera & microphone page: shows live which programs use the camera or microphone; optional notification when a use starts and a panel indicator (`● Cam Mic`).
+- Panel menu: fan boost (last level and duration from the Fan page) and travel mode (charge to 100 % once, end with one click).
+- Battery page: forecast when health drops below 50 % (linear trend, from 14 days of history).
+- Disk page: SMART summary (condition, wear, power-on hours, data written, error counters) instead of raw output; all values on request.
 - Choose which values the panel icon shows next to the symbol (Profiles → Panel icon, grouped): CPU/SSD temperature, power, time left, time to charge limit, battery level, fan speed, fan boost time left, CPU load, load average, CPU clock, memory in % and GB, swap, system disk usage, network rate, Wi-Fi signal, screen brightness, active profile; separator selectable, reset to default. Changes apply within a few seconds, no restart. Tooltip now also shows memory.
 - System page shows used memory and swap.
 - Accurate time left on battery in the panel icon and on the Battery page: average draw of the last 15 min from the energy counter, actual capacity minus UPower's shutdown reserve, learned usage from earlier battery sessions right after unplugging, time to the charge limit while charging.

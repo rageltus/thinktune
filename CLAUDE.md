@@ -43,7 +43,11 @@ CI: `.github/workflows/ci.yml` (Tests, GUI-Test unter xvfb, shellcheck, .deb als
 | `profiles.py` | Ein-Klick-Profile (TLP + Lüfter in **einem** pkexec-Aufruf via `build_script`), Zustand in `~/.config/thinktune/state.json` |
 | `battime.py` | Restlaufzeit: `Estimator` (Fenster 15 min, Reset bei Statuswechsel/Lücke > 90 s; Verbrauch aus Energieabnahme ab 3 min/0,15 Wh, sonst Trapez-Mittel `power_now`), Reserve aus `/etc/UPower/UPower.conf` (`reserve`), Ladegrenze, gelernter Verbrauch (`remember`/`typical`, Median, `~/.local/share/thinktune/battery-usage.json`, Sitzungen ≥ 10 min) wird anfangs beigemischt (`basis` „mix“); Tray schreibt Messpunkte nach `$XDG_RUNTIME_DIR/thinktune-battery.json`, GUI übernimmt sie per `live()` (sonst misst sie selbst); `describe`, `fmt` |
 | `traycfg.py` | Werte neben dem Panel-Symbol: `GROUPS`, `ITEMS` (Schlüssel, Gruppe, DE, EN, Breiten-Beispiel: temp, ssd, power, time, charge, percent, fan, boost, load, loadavg, mhz, ram, ramgb, swap, disk, net, wifi, bright, profile), `DEFAULT`, `SEPS`, `load`/`load_sep`/`save` (`~/.config/thinktune/tray.json`, leere Liste = nur Symbol), `label`, `fmt`, `rate`, `guide` (Platzhalter für Ayatana); Tray liest bei geänderter mtime neu und fragt teure Werte nur ab, wenn gewählt |
-| `history.py` | Akku-Gesundheit 1×/Tag nach `~/.local/share/thinktune/battery-history.csv` |
+| `history.py` | Akku-Gesundheit 1×/Tag nach `~/.local/share/thinktune/battery-history.csv`; `forecast` (lineare Regression, ab 14 Tagen, Datum < 50 %) |
+| `alerts.py` | Warnungen: `RULES` (temp, time, percent, ram, disk, ssd; Grenze, Richtung, Hysterese), `Watcher.check` (HOLD 20 s, einmal bis Erholung, Akku alle 10 min erneut), Konfig `~/.config/thinktune/alerts.json` (+ `privacy.on`), `notify` (notify-send) |
+| `privacy.py` | Kamera: `/proc/*/fd` → `/dev/video*`; Mikrofon: `pactl list source-outputs` (`parse_pactl`, ohne Monitor/`stream.capture.sink`), sonst ALSA-Status; `changes` für Meldungen |
+| `smart.py` | `smartctl -j -H -A -i` per pkexec (`argv` prüft Gerätenamen), `parse` (ATA + NVMe), `verdict` good/watch/bad, `summary_text`, `details` |
+| `charge.py` | Reise-Modus: `tlp fullcharge BAT` / `tlp setcharge BAT` (stellt Konfig-Grenze her), `travel_active` (Grenze 100 bei Konfig < 100) |
 | `sleeplog.py` | Standby: mem_sleep, Wakeup-Geräte, systemd-sleep-Hook (`/usr/lib/systemd/system-sleep/thinktune` → `/var/log/thinktune-sleep.log`), Auswertung |
 | `backupcfg.py` | Export/Import JSON (TLP, TrackPoint, gsettings-Schemas, Profil); `validate` gegen Shell-Injection; Ladeschwellen auf lokalen Akku umbenennen |
 | `secstat.py` | Nur lesend: UEFI, Secure Boot, LUKS, TPM, Firewall, Auto-Updates, Bildschirmsperre, Swap |
@@ -53,9 +57,9 @@ CI: `.github/workflows/ci.yml` (Tests, GUI-Test unter xvfb, shellcheck, .deb als
 
 | UI | Seite |
 |---|---|
-| `app.py` | `build_window`: Fenster, gruppierte Seitenleiste (`groups`: Übersicht/Energie/Eingabe/System/Hilfe; `thermal` = Temperaturvergleich unter System; interne Namen = `--page`), `--apply` (Autostart: TrackPoint + Akku-Verlauf), `--tray` |
-| `ui_system`, `ui_monitor`, `ui_profiles`, `ui_thinkpad`, `ui_fan`, `ui_battery`, `ui_energy`, `ui_trackpoint`, `ui_touchpad`, `ui_gestures`, `ui_sleep`, `ui_disk`, `ui_backup`, `ui_security`, `ui_firmware`, `ui_dualboot`, `ui_wartung`, `ui_thermal` | je eine Seite (18) |
-| `tray.py` | Panel-Symbol: XApp.StatusIcon → AyatanaAppIndicator3 → Gtk.StatusIcon; alle 15 s `thermal.tick()` (Aufzeichnung Temperaturvergleich), alle 5 s Restlaufzeit (`battime`) und Label aus `traycfg` (Auswahl auf der Profilseite), Tooltip zeigt aktive Phase |
+| `app.py` | `build_window`: Fenster, gruppierte Seitenleiste (`groups`: Übersicht/Energie/Eingabe/System/Hilfe; `alerts` = Warnungen unter Übersicht, `privacy` = Kamera & Mikrofon und `thermal` = Temperaturvergleich unter System; interne Namen = `--page`), `--apply` (Autostart: TrackPoint + Akku-Verlauf), `--tray` |
+| `ui_system`, `ui_monitor`, `ui_profiles`, `ui_thinkpad`, `ui_fan`, `ui_battery`, `ui_energy`, `ui_trackpoint`, `ui_touchpad`, `ui_gestures`, `ui_sleep`, `ui_disk`, `ui_backup`, `ui_security`, `ui_firmware`, `ui_dualboot`, `ui_wartung`, `ui_thermal`, `ui_alerts`, `ui_privacy` | je eine Seite (20) |
+| `tray.py` | Panel-Symbol: XApp.StatusIcon → AyatanaAppIndicator3 → Gtk.StatusIcon; alle 15 s `thermal.tick()` (Aufzeichnung Temperaturvergleich), alle 5 s Restlaufzeit (`battime`), Label aus `traycfg` (Auswahl auf der Profilseite), Warnungen (`alerts`), Kamera/Mikrofon (`privacy`, nur wenn Anzeige oder Meldung an); Menü: Lüfter-Boost (`fanctl.load_boost_prefs`, `~/.config/thinktune/boost.json`, von der Lüfterseite gesetzt) und Reise-Modus (`charge`); Tooltip zeigt aktive Phase, Boost, Reise-Modus, Kamera/Mikro |
 | `widgets.py` | `Chart` (Cairo-Liniendiagramm) |
 | `common.py` | `page`, `heading`, `dim`, `msg`, `run_async`, `textview`, Distro-Erkennung, `install_cmd` |
 
@@ -78,9 +82,9 @@ Seiten ohne eigenen ScrolledWindow werden in `app.py` eingewickelt (Liste dort p
 | Thema | Stand |
 |---|---|
 | Am Gerät | 0.2.1 per `install.sh` installiert, Panel-Symbol (XApp, symbolisch) läuft, TrackPoint-Wächter am Gerät geprüft (02.12.2026). Einzelne Seiten noch nicht systematisch am Gerät durchgetestet |
-| Ungetestet am Gerät | pkexec-Abläufe (Profile, Lüfter, Lüfter-Boost, Standby-Hook, Import), thinkfan-Einrichtung, Firmware-Update im Terminal, Temperaturvergleich (fester Test 18 min, 3-Tage-Phase) |
+| Ungetestet am Gerät | pkexec-Abläufe (Profile, Lüfter, Lüfter-Boost, Reise-Modus, SMART-Abfrage, Standby-Hook, Import), thinkfan-Einrichtung, Firmware-Update im Terminal, Temperaturvergleich (fester Test 18 min, 3-Tage-Phase) |
 | GitHub | Repo angelegt; erster Push über `~/claude_scripteLinux/41-github-push.sh` (Token mit Contents + Workflows) |
 | `ui_wartung.py` | eigene `TEXT_DE`/`TEXT_EN`, ThinkPad-13-spezifisch (Teile, Schrauben, HMM-Seiten) |
 | Releases | v0.2.1 auf GitHub (CI-Release-Job). Temperaturvergleich steht unter `## Unreleased` im CHANGELOG |
-| Ideen | README-Screenshots, Fedora/Arch real testen, Wayland-Alternative für TrackPoint |
+| Ideen | Aufräumen (Paket-Cache, Journal, alte Kernel, Vorschaubilder) – vom Nutzer auf später gelegt; Profil-Automatik; Verbrauch pro Tag; README-Screenshots, Fedora/Arch real testen, Wayland-Alternative für TrackPoint |
 | Verwandt | Tray-Icons von KeePassXC/Synology Drive passend zu hellem/dunklem Theme (separates Skript `42-tray-icons.sh`, nicht Teil von ThinkTune) |

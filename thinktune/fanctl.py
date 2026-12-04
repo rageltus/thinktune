@@ -126,5 +126,30 @@ def boost_state(path=None, now=None):
     return {"remaining": rem, "level": parts[1]}
 
 
+BOOST_PREFS = os.path.expanduser("~/.config/thinktune/boost.json")
+
+
+def load_boost_prefs(path=None):
+    """Zuletzt gewaehlte Stufe und Dauer (fuer Panel-Menue) -> (Stufe, Sekunden)."""
+    import json
+    try:
+        with open(path or BOOST_PREFS) as f:
+            d = json.load(f)
+        lv, sec = str(d.get("level")), d.get("seconds")
+        if lv in BOOST_LEVELS and isinstance(sec, int) and BOOST_MIN <= sec <= BOOST_MAX:
+            return lv, sec
+    except (OSError, ValueError, AttributeError):
+        pass
+    return "5", 60
+
+
+def save_boost_prefs(level, seconds, path=None):
+    import json
+    path = path or BOOST_PREFS
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        json.dump({"level": str(level), "seconds": int(seconds)}, f)
+
+
 def can_boost():
     return control_enabled() and os.path.exists(FAN)

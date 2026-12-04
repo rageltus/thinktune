@@ -10,22 +10,24 @@ Everything in one place instead of config files. The UI is available in English 
 | System | Model, BIOS, kernel, temperatures, fan, memory and swap usage, boot time |
 | Monitor | Live charts (5 min) for CPU temperature, fan, power and CPU load; **power hogs**: top processes and wakeup sources |
 | Profiles | **One-click profiles** Quiet / Balanced / Max. runtime / Performance (TLP + fan together, one password prompt); **export/import settings** to move to a new ThinkPad; panel icon on/off and **which values it shows** |
+| Warnings | **Desktop notifications** when CPU temperature, time left, battery level, memory, system disk or SSD temperature cross a limit you set (held 20 s, once until it recovers; battery warnings repeat every 10 min); notification when a program starts using camera or microphone |
 | ThinkPad | Keyboard backlight, lid/button actions, fan, sleep mode, fingerprint status |
 | Fan | Live speed/level/temperature, **short fan boost** (level 1–7 or maximum, 30 s–10 min, then back to automatic), install thinkfan, Quiet/Balanced/Cool curves, one-click return to firmware control |
-| Battery | Health, cycles, Wh, power draw, **accurate time left** (see below), **runtime estimate and replacement check**, **health history** (daily, local), **charge limit**, one-time full charge |
+| Battery | Health, cycles, Wh, power draw, **accurate time left** (see below), **runtime estimate and replacement check**, **health history** (daily, local), **charge limit**, one-time full charge, **forecast** when health drops below 50 % (from 14 days of history) |
 | Energy | **All TLP parameters** with explanations, defaults, search and tlp-stat |
 | TrackPoint | Speed, acceleration, middle-button scrolling (persists across reboots) |
 | Touchpad | Tap to click, natural scrolling, two-finger scrolling etc. (Cinnamon/GNOME) |
 | Gestures | Swipe/pinch gestures for 2/3/4 fingers, **fully configurable** incl. a Mac-style preset (Cinnamon, via touchegg) |
 | Standby | Sleep mode (deep/s2idle), wakeup devices, optional log of **battery drain per suspend** |
-| Disk | Free space, SSD health (SMART) |
+| Disk | Free space, **SSD health summary** (SMART via smartctl: condition, wear, power-on hours, data written, error counters; all values on request) |
 | Backup | Create/list Timeshift snapshots |
+| Camera & microphone | Live: which programs are using the camera or microphone right now (no root; microphone via PulseAudio/PipeWire) |
 | Security | **Overview** (Secure Boot, disk encryption, TPM, firewall, updates, screen lock, swap); firewall and automatic security updates on/off |
 | Firmware | BIOS/device updates via fwupd (LVFS): list devices, check, install in a terminal |
 | Dual boot | Clock sync with Windows, fast-startup hint, NTFS partitions |
 | Maintenance & BIOS | Notes for the ThinkPad 13 (parts, screws, thermal paste, BIOS tips) |
 
-**Panel icon:** records the thermal comparison while a phase is active (see below). Starts at login by default (switch off under Profiles → Panel icon). `thinktune --tray` shows **your choice of values** next to the icon – CPU/SSD temperature, power, time left, time to charge limit, battery level, fan speed and boost time, CPU load, load average, CPU clock, memory (% and GB), swap, system disk usage, network rate ↓↑, Wi-Fi signal, screen brightness, active profile; separator selectable (default: temperature, power, time left; choose under Profiles → Panel icon, applies within seconds). The tooltip always shows temperature, fan, battery, memory and time left – switches profiles via its menu and opens ThinkTune. Uses XApp (Linux Mint), AyatanaAppIndicator or GtkStatusIcon – whatever is available.
+**Panel icon:** records the thermal comparison while a phase is active (see below). Starts at login by default (switch off under Profiles → Panel icon). `thinktune --tray` shows **your choice of values** next to the icon – CPU/SSD temperature, power, time left, time to charge limit, battery level, fan speed and boost time, CPU load, load average, CPU clock, memory (% and GB), swap, system disk usage, network rate ↓↑, Wi-Fi signal, screen brightness, active profile; separator selectable (default: temperature, power, time left; choose under Profiles → Panel icon, applies within seconds). The tooltip always shows temperature, fan, battery, memory and time left, plus camera/microphone use, fan boost and travel mode when active. The menu has quick actions: **fan boost** with the last level/duration from the Fan page, **travel mode** (charge to 100 % once via TLP; ends with one click or at the next boot) – switches profiles via its menu and opens ThinkTune. Uses XApp (Linux Mint), AyatanaAppIndicator or GtkStatusIcon – whatever is available.
 
 TLP changes are written **only as deviations from the defaults** to `/etc/tlp.d/99-thinktune.conf` (via `pkexec`, with a backup). Original files stay untouched.
 

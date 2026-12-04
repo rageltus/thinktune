@@ -38,6 +38,8 @@ def build_window(argv=()):
     from .ui_sleep import SleepPage
     from .ui_firmware import FirmwarePage
     from .ui_thermal import ThermalPage
+    from .ui_alerts import AlertsPage
+    from .ui_privacy import PrivacyPage
     from .i18n import T
 
     # (Gruppe, [(interner Name fuer --page, Menuetext, Klasse)]) – Namen nicht aendern, --page nutzt sie
@@ -45,7 +47,8 @@ def build_window(argv=()):
         (T("Übersicht", "Overview"), [
             ("system", T("Systeminfo", "System info"), SystemPage),
             ("monitor", T("Live-Monitor", "Live monitor"), MonitorPage),
-            ("profiles", T("Profile", "Profiles"), ProfilesPage)]),
+            ("profiles", T("Profile", "Profiles"), ProfilesPage),
+            ("alerts", T("Warnungen", "Warnings"), AlertsPage)]),
         (T("Energie", "Power"), [
             ("battery", _("Akku"), BatteryPage),
             ("energy", T("Energiesparen (TLP)", "Power saving (TLP)"), EnergyPage),
@@ -60,13 +63,14 @@ def build_window(argv=()):
             ("disk", T("Datenträger", "Storage"), DiskPage),
             ("thermal", T("Temperaturvergleich", "Thermal comparison"), ThermalPage),
             ("security", _("Sicherheit"), SecurityPage),
+            ("privacy", T("Kamera & Mikrofon", "Camera & microphone"), PrivacyPage),
             ("backup", T("Snapshots", "Snapshots"), BackupPage),
             ("firmware", T("Firmware-Updates", "Firmware updates"), FirmwarePage),
             ("dualboot", "Dual-Boot", DualBootPage)]),
         (T("Hilfe", "Help"), [
             ("wartung", T("Wartung & BIOS", "Maintenance & BIOS"), WartungPage)]),
     ]
-    scrolled = ("battery", "security", "profiles", "fan", "system", "thermal")   # Seiten ohne eigenen ScrolledWindow
+    scrolled = ("battery", "security", "profiles", "fan", "system", "thermal", "alerts", "privacy")   # Seiten ohne eigenen ScrolledWindow
 
     load_css()
     win = Gtk.Window(title=APP_NAME)

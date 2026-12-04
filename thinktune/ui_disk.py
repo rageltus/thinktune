@@ -1,14 +1,12 @@
 """Festplatte/SSD: Gesundheit (smartctl) und Platz."""
-import re, shutil, subprocess
+import shutil, subprocess
 import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk
 from .common import page, heading, dim, msg, run_async, install_cmd, textview
-from .i18n import _
+from .i18n import _, T
+from . import smart
 
-KEY = re.compile(r"overall-health|PASSED|FAILED|Percentage Used|Wear|Reallocated|Power_On_Hours|"
-                 r"Power On Hours|Temperature|Available Spare|Media_Wearout|Pending|Uncorrect|Unsafe Shutdowns|"
-                 r"Data Units Written|Total_LBAs_Written", re.I)
 
 
 def disks():
@@ -64,10 +62,14 @@ class DiskPage(Gtk.Box):
         if i < 0:
             return
         self.tv.get_buffer().set_text(_("Pruefe …"))
-        run_async(["pkexec", "smartctl", "-H", "-A", "/dev/" + self.devs[i][0]], self.show, 60)
+        run_async(smart.argv("/dev/" + self.devs[i][0]), self.show, 60)
 
     def show(self, rc, o, e):
-        lines = o.splitlines()
-        if not self.full.get_active():
-            lines = [l for l in lines if KEY.search(l)] or lines
-        self.tv.get_buffer().set_text("\n".join(lines) + (("\n" + e) if e.strip() else ""))
+        s = smart.parse(o)
+        if s is None:       # abgebrochen oder altes smartctl ohne JSON
+            self.tv.get_buffer().set_text((o.strip() + "\n" + e.strip()).strip() or T("Abgebrochen.", "Cancelled."))
+            return
+        txt = smart.summary_text(s)
+        if self.full.get_active():
+            txt += "\n\n" + smart.details(o)
+        self.tv.get_buffer().set_text(txt)

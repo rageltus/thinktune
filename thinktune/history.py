@@ -62,3 +62,31 @@ def loss_per_month(rows):
     if days < 7:
         return None
     return (s[0][1] - s[-1][1]) * 30.0 / days
+
+
+def forecast(rows, limit=50.0, min_days=14, today=None):
+    """Prognose aus dem Gesundheitsverlauf (lineare Regression ueber alle Tage).
+    -> {"status": "short"|"stable"|"ok"|"below", "per_month": Prozentpunkte, "date": ISO, "days": n, "health": %}"""
+    s = health_series(rows)
+    if not s:
+        return {"status": "short", "days": 0}
+    d0 = datetime.date.fromisoformat(s[0][0])
+    xs = [(datetime.date.fromisoformat(d) - d0).days for d, _v in s]
+    ys = [v for _d, v in s]
+    span = xs[-1] - xs[0]
+    health = ys[-1]
+    if health <= limit:
+        return {"status": "below", "health": health, "days": span}
+    if span < min_days:
+        return {"status": "short", "days": span, "health": health}
+    mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+    sxx = sum((x - mx) ** 2 for x in xs)
+    slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx if sxx else 0.0   # Punkte pro Tag
+    if slope >= -0.0005:
+        return {"status": "stable", "per_month": -slope * 30, "health": health, "days": span}
+    now_fit = my + slope * (xs[-1] - mx)
+    left = (now_fit - limit) / -slope
+    last = datetime.date.fromisoformat(s[-1][0])
+    when = last + datetime.timedelta(days=int(round(left)))
+    return {"status": "ok", "per_month": -slope * 30, "date": when.isoformat(), "days": span, "health": health,
+            "days_left": int(round(left))}
