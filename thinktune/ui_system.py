@@ -4,7 +4,8 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, GLib
 from .common import page, heading, dim
-from .i18n import _
+from .i18n import _, T
+from . import sysinfo as S
 
 
 def rd(path):
@@ -21,8 +22,14 @@ def cpu_model():
 
 
 def ram():
-    m = re.search(r"MemTotal:\s+(\d+)", rd("/proc/meminfo"))
-    return "%.1f GB" % (int(m.group(1)) / 1048576) if m else "?"
+    m = S.mem()
+    if not m:
+        return "?"
+    txt = T("%.1f von %.1f GB belegt (%.0f %%)", "%.1f of %.1f GB used (%.0f %%)") % (m["used"], m["total"],
+                                                                                    m["percent"])
+    if m["swap_percent"] is not None:
+        txt += T(", Swap %.1f von %.1f GB", ", swap %.1f of %.1f GB") % (m["swap_used"], m["swap_total"])
+    return txt
 
 
 def temps():

@@ -2,7 +2,7 @@
 import sys, time
 import gi
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk
+from gi.repository import Gtk, GLib
 from . import profiles as P, backupcfg, fanctl, autostart, traycfg
 from .common import page, heading, dim, msg, run_async
 from .i18n import T
@@ -77,16 +77,31 @@ class ProfilesPage(Gtk.Box):
         row.pack_start(st, False, False, 0)
         box.pack_start(row, False, False, 0)
         box.pack_start(Gtk.Label(label=T("Im Panel anzeigen:", "Show in panel:"), xalign=0), False, False, 0)
-        flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=4,
-                           column_spacing=12, homogeneous=True)
+        grid = Gtk.Grid(column_spacing=14, row_spacing=4)
         chosen = traycfg.load()
         self.tray_items = {}
-        for key in traycfg.KEYS:
-            cb = Gtk.CheckButton(label=traycfg.name(key), active=key in chosen)
-            cb.connect("toggled", self.on_tray_items)
-            self.tray_items[key] = cb
-            flow.add(cb)
-        box.pack_start(flow, False, False, 0)
+        for row_i, (gname, keys) in enumerate(traycfg.group_items()):
+            gl = Gtk.Label(xalign=0, valign=Gtk.Align.START)
+            gl.set_markup("<b>%s</b>" % GLib.markup_escape_text(gname))
+            grid.attach(gl, 0, row_i, 1, 1)
+            for col, key in enumerate(keys):
+                cb = Gtk.CheckButton(label=traycfg.name(key), active=key in chosen)
+                cb.connect("toggled", self.on_tray_items)
+                self.tray_items[key] = cb
+                grid.attach(cb, col + 1, row_i, 1, 1)
+        box.pack_start(grid, False, False, 0)
+        srow = Gtk.Box(spacing=8)
+        srow.pack_start(Gtk.Label(label=T("Trennzeichen:", "Separator:")), False, False, 0)
+        self.tray_sep = Gtk.ComboBoxText()
+        for i, sep in enumerate(traycfg.SEPS):
+            self.tray_sep.append(str(i), "45°C%s7.2 W" % sep)
+        self.tray_sep.set_active(traycfg.SEPS.index(traycfg.load_sep()))
+        self.tray_sep.connect("changed", self.on_tray_items)
+        srow.pack_start(self.tray_sep, False, False, 0)
+        reset = Gtk.Button(label=T("Standard", "Default"))
+        reset.connect("clicked", self.on_tray_default)
+        srow.pack_start(reset, False, False, 0)
+        box.pack_start(srow, False, False, 0)
 
     def show_cur(self):
         c = P.current()
@@ -100,9 +115,15 @@ class ProfilesPage(Gtk.Box):
                 msg(self.get_toplevel(), T("Nicht geändert:\n", "Not changed:\n") + err, Gtk.MessageType.ERROR)
         run_in_thread(lambda: P.apply(key), done)
 
+    def on_tray_default(self, *_a):
+        for k, cb in self.tray_items.items():
+            cb.set_active(k in traycfg.DEFAULT)
+        self.tray_sep.set_active(0)
+
     def on_tray_items(self, *_a):
         try:
-            traycfg.save([k for k, cb in self.tray_items.items() if cb.get_active()])
+            traycfg.save([k for k, cb in self.tray_items.items() if cb.get_active()],
+                         sep=traycfg.SEPS[max(0, self.tray_sep.get_active())])
         except OSError as e:
             msg(self.get_toplevel(), T("Nicht gespeichert:\n", "Not saved:\n") + str(e), Gtk.MessageType.ERROR)
 

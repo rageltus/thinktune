@@ -4,7 +4,7 @@ import os, subprocess, sys, time
 import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, GLib
-from . import sysinfo as S, profiles as P, history, autostart, thermal, battime, traycfg
+from . import sysinfo as S, profiles as P, history, autostart, thermal, battime, traycfg, fanctl
 from .i18n import T
 from .ui_profiles import NAMES
 
@@ -40,8 +40,9 @@ class Tray:
         self.est = battime.Estimator()          # Restlaufzeit: Verbrauch gemittelt, fuer GUI geteilt
         self.res = battime.reserve()
         self.typ = battime.typical()
-        self.items, self.items_mtime = traycfg.load(), traycfg.mtime()   # Werte neben dem Symbol
+        self.items_mtime = None                 # Werte neben dem Symbol: traycfg, bei Aenderung neu gelesen
         self.prev_cpu = S.cpu_times()
+        self.prev_net = (time.time(), S.net_bytes())
         self.menu = Gtk.Menu()
         self.build_menu()
         if self.kind == "xapp":
@@ -121,28 +122,44 @@ class Tray:
         r, end = self.battery()
         w = S.watts(self.bat) if self.bat else None
         cap = S.bat(self.bat, "capacity") if self.bat else ""
-        if traycfg.mtime() != self.items_mtime:          # in der Anwendung geaendert -> sofort uebernehmen
-            self.items, self.items_mtime = traycfg.load(), traycfg.mtime()
-        cpu = S.cpu_times()
+        if traycfg.mtime() != self.items_mtime or self.items_mtime is None:
+            self.items, self.sep, self.items_mtime = traycfg.load(), traycfg.load_sep(), traycfg.mtime()
+        cpu, now, net = S.cpu_times(), time.time(), S.net_bytes()
         load, self.prev_cpu = S.cpu_percent(self.prev_cpu, cpu), cpu
+        rate = S.net_rate(self.prev_net[1], net, now - self.prev_net[0])
+        self.prev_net = (now, net)
         state = r["state"] if r else None
-        mhz = thermal.mhz() if "mhz" in self.items else None
+        m = S.mem()
+        boost = fanctl.boost_state()
+        prof = P.current()
+        # nur gewaehlte Werte lesen (Funktionen), Akku/CPU/RAM sind ohnehin da
         vals = {
             "temp": t,
             "power": w if w and S.bat(self.bat, "status") == "Discharging" else None,
             "time": r["seconds"] if state == "discharging" else None,
             "charge": r["seconds"] if state == "charging" else None,
             "percent": S.num(cap) if cap else None,
-            "fan": S.fan_rpm() if "fan" in self.items else None,
+            "boost": boost["remaining"] if boost else None,
             "load": load,
-            "mhz": mhz,                                 # MHz
+            "ram": m.get("percent"),
+            "ramgb": m.get("used"),
+            "swap": m.get("swap_percent"),
+            "net": rate,
+            "profile": NAMES[prof][0] if prof in NAMES else None,
         }
-        label = traycfg.label(vals, self.items)
+        lazy = {"ssd": S.disk_temp, "fan": S.fan_rpm, "loadavg": S.loadavg, "mhz": thermal.mhz,
+                "disk": S.root_usage, "wifi": S.wifi_quality, "bright": S.brightness}
+        for k, fn in lazy.items():
+            vals[k] = fn() if k in self.items else None
+        label = traycfg.label(vals, self.items, self.sep)
         rpm = S.fan_rpm()
         tip = "ThinkTune\n%s: %s\n%s: %s\n%s: %s%%" % (
             T("CPU", "CPU"), "%.0f °C" % t if t is not None else "–",
             T("Lüfter", "Fan"), "%.0f rpm" % rpm if rpm is not None else "–",
             T("Akku", "Battery"), cap or "–")
+        if m:
+            tip += "\n" + T("RAM: %.1f von %.1f GB (%.0f %%)", "RAM: %.1f of %.1f GB (%.0f %%)") % (
+                m["used"], m["total"], m["percent"])
         if r:
             tip += "\n" + battime.describe(r, end)
         phase = thermal.load_state().get("phase")
@@ -157,7 +174,7 @@ class Tray:
             self.icon.set_label(label)
             self.icon.set_tooltip_text(tip)
         elif self.kind == "ayatana":
-            self.icon.set_label(label, traycfg.guide(self.items))
+            self.icon.set_label(label, traycfg.guide(self.items, self.sep))
         else:
             self.icon.set_tooltip_text(tip)
         return True

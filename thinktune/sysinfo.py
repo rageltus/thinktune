@@ -6,6 +6,8 @@ PROC = "/proc"
 FAN = "/proc/acpi/ibm/fan"
 THERMAL = "/proc/acpi/ibm/thermal"
 HWMON = "/sys/class/hwmon"
+BACKLIGHT = "/sys/class/backlight"
+ROOT = "/"
 
 
 def read(p, default=""):
@@ -114,6 +116,24 @@ def fan_rpm():
 
 
 # ---------- CPU und Prozesse ----------
+def mem():
+    """Arbeitsspeicher aus /proc/meminfo in GB: total, used (ohne Cache = total − MemAvailable), percent,
+    swap_total, swap_used, swap_percent (None ohne Swap). {} wenn nicht lesbar."""
+    v = {}
+    for line in read(os.path.join(PROC, "meminfo")).splitlines():
+        k, _sep, rest = line.partition(":")
+        try:
+            v[k] = int(rest.split()[0]) / 1048576
+        except (IndexError, ValueError):
+            pass
+    total, avail = v.get("MemTotal"), v.get("MemAvailable")
+    if not total or avail is None:
+        return {}
+    st, sf = v.get("SwapTotal", 0), v.get("SwapFree", 0)
+    return {"total": total, "used": total - avail, "percent": 100 * (total - avail) / total,
+            "swap_total": st, "swap_used": st - sf, "swap_percent": 100 * (st - sf) / st if st else None}
+
+
 def cpu_times():
     """-> (busy, total) Jiffies aus /proc/stat."""
     line = read(os.path.join(PROC, "stat")).splitlines()[0:1]
@@ -184,3 +204,70 @@ def top_interrupts(prev, cur, secs, n=8):
     rows = [r for r in rows if r[0] > 0]
     rows.sort(reverse=True)
     return rows[:n]
+
+
+# ---------- weitere Werte fuers Panel ----------
+def disk_temp():
+    """Temperatur der SSD in Grad C (hwmon nvme oder drivetemp), sonst None."""
+    for h in sorted(glob.glob(os.path.join(HWMON, "hwmon*"))):
+        if read(os.path.join(h, "name")) in ("nvme", "drivetemp"):
+            v = num(read(os.path.join(h, "temp1_input")))
+            if v:
+                return v / 1000
+    return None
+
+
+def net_bytes():
+    """-> (empfangen, gesendet) Bytes aller Schnittstellen ausser lo, oder None."""
+    rx = tx = 0
+    lines = read(os.path.join(PROC, "net", "dev")).splitlines()[2:]
+    if not lines:
+        return None
+    for line in lines:
+        name, _sep, rest = line.partition(":")
+        f = rest.split()
+        if name.strip() == "lo" or len(f) < 9:
+            continue
+        rx, tx = rx + int(f[0]), tx + int(f[8])
+    return rx, tx
+
+
+def net_rate(prev, cur, secs):
+    """-> (Bytes/s empfangen, gesendet) oder None."""
+    if not prev or not cur or secs <= 0:
+        return None
+    return max(0, cur[0] - prev[0]) / secs, max(0, cur[1] - prev[1]) / secs
+
+
+def wifi_quality():
+    """WLAN-Signal in % (Link-Qualitaet / 70 aus /proc/net/wireless), None ohne WLAN-Verbindung."""
+    for line in read(os.path.join(PROC, "net", "wireless")).splitlines()[2:]:
+        f = line.split()
+        if len(f) > 2:
+            q = num(f[2].rstrip("."))
+            if q is not None:
+                return min(100.0, 100 * q / 70)
+    return None
+
+
+def root_usage():
+    """Belegung des Systemlaufwerks (/) in %."""
+    try:
+        st = os.statvfs(ROOT)
+    except OSError:
+        return None
+    total = st.f_blocks * st.f_frsize
+    return 100 * (total - st.f_bavail * st.f_frsize) / total if total else None
+
+
+def loadavg():
+    return num(read(os.path.join(PROC, "loadavg")).split(" ")[0])
+
+
+def brightness():
+    """Bildschirmhelligkeit in %."""
+    for d in sorted(glob.glob(os.path.join(BACKLIGHT, "*"))):
+        cur, mx = num(read(os.path.join(d, "brightness"))), num(read(os.path.join(d, "max_brightness")))
+        if cur is not None and mx:
+            return 100 * cur / mx
+    return None

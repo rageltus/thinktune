@@ -123,6 +123,72 @@ class TestFan(unittest.TestCase):
 
 
 
+class TestMem(unittest.TestCase):
+    def test_mem(self):
+        with tempfile.TemporaryDirectory() as d:
+            old = sysinfo.PROC
+            sysinfo.PROC = d
+            try:
+                self.assertEqual(sysinfo.mem(), {})
+                with open(os.path.join(d, "meminfo"), "w") as f:
+                    f.write("MemTotal:  8388608 kB\nMemFree: 1 kB\nMemAvailable: 6291456 kB\n"
+                            "SwapTotal: 2097152 kB\nSwapFree: 1572864 kB\n")
+                m = sysinfo.mem()
+                self.assertAlmostEqual(m["total"], 8.0)
+                self.assertAlmostEqual(m["used"], 2.0)
+                self.assertAlmostEqual(m["percent"], 25.0)
+                self.assertAlmostEqual(m["swap_used"], 0.5)
+                self.assertAlmostEqual(m["swap_percent"], 25.0)
+                with open(os.path.join(d, "meminfo"), "w") as f:
+                    f.write("MemTotal: 1048576 kB\nMemAvailable: 524288 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n")
+                self.assertIsNone(sysinfo.mem()["swap_percent"])
+            finally:
+                sysinfo.PROC = old
+
+
+class TestPanelValues(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.old = (sysinfo.PROC, sysinfo.HWMON, sysinfo.BACKLIGHT)
+        sysinfo.PROC, sysinfo.HWMON, sysinfo.BACKLIGHT = self.d, self.d + "/hwmon", self.d + "/bl"
+
+    def tearDown(self):
+        sysinfo.PROC, sysinfo.HWMON, sysinfo.BACKLIGHT = self.old
+        import shutil
+        shutil.rmtree(self.d)
+
+    def w(self, rel, text):
+        p = os.path.join(self.d, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w") as f:
+            f.write(text)
+
+    def test_missing_is_none(self):
+        for fn in (sysinfo.disk_temp, sysinfo.net_bytes, sysinfo.wifi_quality, sysinfo.loadavg,
+                   sysinfo.brightness):
+            self.assertIsNone(fn(), fn.__name__)
+
+    def test_values(self):
+        self.w("net/dev", "h1\nh2\n    lo: 500 1 0 0 0 0 0 0 500 1 0 0 0 0 0 0\n"
+                          "  wlp3s0: 1000 9 0 0 0 0 0 0 200 3 0 0 0 0 0 0\n"
+                          "enp0s31f6: 24 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n")
+        self.assertEqual(sysinfo.net_bytes(), (1024, 200))
+        self.assertEqual(sysinfo.net_rate((0, 0), (1024, 200), 2), (512, 100))
+        self.assertIsNone(sysinfo.net_rate(None, (1, 1), 2))
+        self.w("net/wireless", "h1\nh2\nwlp3s0: 0000   53.  -57.  -256 0 0 0 0 468 0\n")
+        self.assertAlmostEqual(sysinfo.wifi_quality(), 100 * 53 / 70)
+        self.w("loadavg", "4.08 3.03 2.00 1/991 13839\n")
+        self.assertEqual(sysinfo.loadavg(), 4.08)
+        self.w("bl/intel_backlight/brightness", "468\n")
+        self.w("bl/intel_backlight/max_brightness", "852\n")
+        self.assertAlmostEqual(sysinfo.brightness(), 100 * 468 / 852)
+        self.w("hwmon/hwmon0/name", "coretemp\n")
+        self.w("hwmon/hwmon1/name", "nvme\n")
+        self.w("hwmon/hwmon1/temp1_input", "38850\n")
+        self.assertAlmostEqual(sysinfo.disk_temp(), 38.85)
+        self.assertTrue(0 <= sysinfo.root_usage() <= 100)
+
+
 class TestFanBoost(unittest.TestCase):
     """Luefter kurz hochdrehen: Stufe + Dauer waehlbar, Watchdog als Sicherheitsnetz."""
 
