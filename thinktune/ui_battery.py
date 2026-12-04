@@ -7,7 +7,7 @@ from . import tlpconf as TLP
 from .common import page, heading, dim, msg
 from .i18n import _, T
 from .sysinfo import wh, hours
-from . import history
+from . import history, battime
 from .widgets import Chart
 
 PRESETS = [(60, _("60 %  – maximale Lebensdauer (meist am Netzteil)")),
@@ -42,10 +42,22 @@ class BatteryPage(Gtk.Box):
         box.pack_start(heading(_("Zustand (%s)") % self.bat), False, False, 0)
         self.info = Gtk.Label(xalign=0, selectable=True)
         box.pack_start(self.info, False, False, 0)
+        self.est_now = battime.Estimator()
+        self.runtime = Gtk.Label(xalign=0, selectable=True, wrap=True)
+        box.pack_start(self.runtime, False, False, 0)
+        box.pack_start(dim(T("Restlaufzeit = nutzbare Energie (Ist-Kapazität bis zur Abschaltschwelle von UPower) "
+                             "÷ gemittelter Verbrauch der letzten 15 min. Direkt nach dem Abstecken hilft der "
+                             "gelernte Verbrauch früherer Akku-Sitzungen; beim Laden zählt die Ladegrenze.",
+                             "Time left = usable energy (actual capacity down to UPower's shutdown level) "
+                             "÷ average usage of the last 15 min. Right after unplugging, the learned usage "
+                             "of earlier battery sessions helps; when charging, the charge limit counts.")),
+                       False, False, 0)
         box.pack_start(Gtk.Separator(), False, False, 4)
         box.pack_start(heading(_("Laufzeit und Akku-Tausch")), False, False, 0)
-        box.pack_start(dim(_("Schaetzung: Laufzeit = Energie / Verbrauch. Der Verbrauch ist vorbelegt mit der "
-                           "aktuellen Leistung (im Akkubetrieb), sonst mit 7 W.")), False, False, 0)
+        box.pack_start(dim(T("Rechner: Laufzeit = Energie ÷ Verbrauch. Vorbelegt mit dem gemittelten Verbrauch "
+                           "(im Akkubetrieb), sonst mit dem gelernten, sonst 7 W.",
+                           "Calculator: runtime = energy ÷ power draw. Pre-filled with the average draw "
+                           "(on battery), otherwise the learned one, otherwise 7 W.")), False, False, 0)
         row = Gtk.Box(spacing=8)
         self.w_spin = Gtk.SpinButton.new_with_range(2, 40, 0.5)
         self.w_spin.set_value(7)
@@ -140,9 +152,19 @@ class BatteryPage(Gtk.Box):
             _("Hersteller:     %s %s") % (sysfs(b, "manufacturer"), sysfs(b, "model_name")),
         ]
         self.info.set_text("\n".join(lines))
-        if watt and sysfs(b, "status") == "Discharging" and not self._w_set:
-            self.w_spin.set_value(round(watt * 2) / 2)
-            self._w_set = True
+        try:
+            r = battime.live(self.est_now, b)
+            self.runtime.set_markup("<b>%s</b>" % GLib.markup_escape_text(
+                battime.describe(r, battime.end_threshold(b), detail=True)))
+        except Exception as e:
+            r = None
+            self.runtime.set_text(T("Restlaufzeit: Fehler – %s", "Time left: error – %s") % e)
+        if not self._w_set:                 # Rechner unten: gemittelter, sonst gelernter Verbrauch
+            w0 = (r["watts"] if r and r["state"] == "discharging" and r["basis"] in ("energy", "mean")
+                  else battime.typical())
+            if w0:
+                self.w_spin.set_value(round(w0 * 2) / 2)
+                self._w_set = True
         self.estimate()
         try:
             e = int(end)

@@ -232,7 +232,6 @@ _E = [
  ("Profil aktiv.", "Profil aktiv.", "Profile active."),
  ("Firmware steuert den Luefter wieder.", "Firmware steuert den Lüfter wieder.", "The firmware controls the fan again."),
  ("Laufzeit und Akku-Tausch", "Laufzeit und Akku-Tausch", "Runtime and battery replacement"),
- ("Schaetzung: Laufzeit = Energie / Verbrauch. Der Verbrauch ist vorbelegt mit der aktuellen Leistung (im Akkubetrieb), sonst mit 7 W.", "Schätzung: Laufzeit = Energie ÷ Verbrauch. Der Verbrauch ist mit der aktuellen Leistung (im Akkubetrieb) vorbelegt, sonst mit 7 W.", "Estimate: runtime = energy ÷ power draw. The draw is pre-filled with the current power (on battery), otherwise 7 W."),
  ("Verbrauch (W):", "Verbrauch (W):", "Power draw (W):"),
  ("Neuer Akku (Wh):", "Neuer Akku (Wh):", "New battery (Wh):"),
  ("Kapazitaet:     %s Wh (neu: %s Wh)", "Kapazität:      %s Wh (neu: %s Wh)", "Capacity:       %s Wh (new: %s Wh)"),

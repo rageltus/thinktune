@@ -1,10 +1,10 @@
 """Panel-Symbol: Temperatur/Leistung anzeigen, Profil wechseln, ThinkTune oeffnen.
 Nutzt XApp.StatusIcon (Linux Mint/Cinnamon), sonst AyatanaAppIndicator3, sonst Gtk.StatusIcon."""
-import os, subprocess, sys
+import os, subprocess, sys, time
 import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, GLib
-from . import sysinfo as S, profiles as P, history, autostart, thermal
+from . import sysinfo as S, profiles as P, history, autostart, thermal, battime
 from .i18n import T
 from .ui_profiles import NAMES
 
@@ -37,6 +37,9 @@ class Tray:
     def __init__(self):
         self.kind, self.icon = make_icon()
         self.bat = S.battery_name()
+        self.est = battime.Estimator()          # Restlaufzeit: Verbrauch gemittelt, fuer GUI geteilt
+        self.res = battime.reserve()
+        self.typ = battime.typical()
         self.menu = Gtk.Menu()
         self.build_menu()
         if self.kind == "xapp":
@@ -96,8 +99,24 @@ class Tray:
         if not ok:
             GLib.idle_add(self.build_menu)
 
+    def battery(self):
+        """Messpunkt fuer die Restlaufzeit -> (Ergebnis, Ladegrenze) oder (None, 100)."""
+        if not self.bat:
+            return None, 100
+        try:
+            self.est.add(time.time(), *battime.read_now(self.bat))
+            if self.est.finished:
+                battime.remember(*self.est.finished)
+                self.typ = battime.typical()
+            self.est.save()
+            end = battime.end_threshold(self.bat)
+            return self.est.estimate(S.wh(self.bat, "full"), end, self.res, self.typ), end
+        except Exception:          # Anzeige darf das Symbol nie beenden
+            return None, 100
+
     def update(self):
         t = S.cpu_temp()
+        r, end = self.battery()
         w = S.watts(self.bat) if self.bat else None
         cap = S.bat(self.bat, "capacity") if self.bat else ""
         parts = []
@@ -105,12 +124,16 @@ class Tray:
             parts.append("%.0f°C" % t)
         if w and S.bat(self.bat, "status") == "Discharging":
             parts.append("%.1f W" % w)
+        if r and r["state"] == "discharging" and r["seconds"] is not None:
+            parts.append(battime.fmt(r["seconds"]))
         label = "  ".join(parts)
         rpm = S.fan_rpm()
         tip = "ThinkTune\n%s: %s\n%s: %s\n%s: %s%%" % (
             T("CPU", "CPU"), "%.0f °C" % t if t is not None else "–",
             T("Lüfter", "Fan"), "%.0f rpm" % rpm if rpm is not None else "–",
             T("Akku", "Battery"), cap or "–")
+        if r:
+            tip += "\n" + battime.describe(r, end)
         phase = thermal.load_state().get("phase")
         err = thermal.record_error()
         if phase and err:
@@ -123,7 +146,7 @@ class Tray:
             self.icon.set_label(label)
             self.icon.set_tooltip_text(tip)
         elif self.kind == "ayatana":
-            self.icon.set_label(label, "00°C  00.0 W")
+            self.icon.set_label(label, "00°C  00.0 W  0:00 h")
         else:
             self.icon.set_tooltip_text(tip)
         return True

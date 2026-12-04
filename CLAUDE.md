@@ -41,6 +41,7 @@ CI: `.github/workflows/ci.yml` (Tests, GUI-Test unter xvfb, shellcheck, .deb als
 | `thermal_draw.py` | nur cairo: `draw_bars`, `draw_lines`, `bar_groups`, `line_series`, `save_png` (900×620) – GUI und Protokoll-PNG zeichnen identisch |
 | `autostart.py` | Panel-Symbol: Autostart-Eintrag (`Hidden=true` statt Löschen = Abwahl bleibt), Einzelinstanz per Lock in `$XDG_RUNTIME_DIR`, `start_tray` |
 | `profiles.py` | Ein-Klick-Profile (TLP + Lüfter in **einem** pkexec-Aufruf via `build_script`), Zustand in `~/.config/thinktune/state.json` |
+| `battime.py` | Restlaufzeit: `Estimator` (Fenster 15 min, Reset bei Statuswechsel/Lücke > 90 s; Verbrauch aus Energieabnahme ab 3 min/0,15 Wh, sonst Trapez-Mittel `power_now`), Reserve aus `/etc/UPower/UPower.conf` (`reserve`), Ladegrenze, gelernter Verbrauch (`remember`/`typical`, Median, `~/.local/share/thinktune/battery-usage.json`, Sitzungen ≥ 10 min) wird anfangs beigemischt (`basis` „mix“); Tray schreibt Messpunkte nach `$XDG_RUNTIME_DIR/thinktune-battery.json`, GUI übernimmt sie per `live()` (sonst misst sie selbst); `describe`, `fmt` |
 | `history.py` | Akku-Gesundheit 1×/Tag nach `~/.local/share/thinktune/battery-history.csv` |
 | `sleeplog.py` | Standby: mem_sleep, Wakeup-Geräte, systemd-sleep-Hook (`/usr/lib/systemd/system-sleep/thinktune` → `/var/log/thinktune-sleep.log`), Auswertung |
 | `backupcfg.py` | Export/Import JSON (TLP, TrackPoint, gsettings-Schemas, Profil); `validate` gegen Shell-Injection; Ladeschwellen auf lokalen Akku umbenennen |
@@ -53,7 +54,7 @@ CI: `.github/workflows/ci.yml` (Tests, GUI-Test unter xvfb, shellcheck, .deb als
 |---|---|
 | `app.py` | `build_window`: Fenster, gruppierte Seitenleiste (`groups`: Übersicht/Energie/Eingabe/System/Hilfe; `thermal` = Temperaturvergleich unter System; interne Namen = `--page`), `--apply` (Autostart: TrackPoint + Akku-Verlauf), `--tray` |
 | `ui_system`, `ui_monitor`, `ui_profiles`, `ui_thinkpad`, `ui_fan`, `ui_battery`, `ui_energy`, `ui_trackpoint`, `ui_touchpad`, `ui_gestures`, `ui_sleep`, `ui_disk`, `ui_backup`, `ui_security`, `ui_firmware`, `ui_dualboot`, `ui_wartung`, `ui_thermal` | je eine Seite (18) |
-| `tray.py` | Panel-Symbol: XApp.StatusIcon → AyatanaAppIndicator3 → Gtk.StatusIcon; alle 15 s `thermal.tick()` (Aufzeichnung Temperaturvergleich), Tooltip zeigt aktive Phase |
+| `tray.py` | Panel-Symbol: XApp.StatusIcon → AyatanaAppIndicator3 → Gtk.StatusIcon; alle 15 s `thermal.tick()` (Aufzeichnung Temperaturvergleich), alle 5 s Restlaufzeit (`battime`, Label + Tooltip), Tooltip zeigt aktive Phase |
 | `widgets.py` | `Chart` (Cairo-Liniendiagramm) |
 | `common.py` | `page`, `heading`, `dim`, `msg`, `run_async`, `textview`, Distro-Erkennung, `install_cmd` |
 

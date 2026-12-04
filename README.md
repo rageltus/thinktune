@@ -12,7 +12,7 @@ Everything in one place instead of config files. The UI is available in English 
 | Profiles | **One-click profiles** Quiet / Balanced / Max. runtime / Performance (TLP + fan together, one password prompt); **export/import settings** to move to a new ThinkPad; panel icon on/off |
 | ThinkPad | Keyboard backlight, lid/button actions, fan, sleep mode, fingerprint status |
 | Fan | Live speed/level/temperature, **short fan boost** (level 1–7 or maximum, 30 s–10 min, then back to automatic), install thinkfan, Quiet/Balanced/Cool curves, one-click return to firmware control |
-| Battery | Health, cycles, Wh, power draw, **runtime estimate and replacement check**, **health history** (daily, local), **charge limit**, one-time full charge |
+| Battery | Health, cycles, Wh, power draw, **accurate time left** (see below), **runtime estimate and replacement check**, **health history** (daily, local), **charge limit**, one-time full charge |
 | Energy | **All TLP parameters** with explanations, defaults, search and tlp-stat |
 | TrackPoint | Speed, acceleration, middle-button scrolling (persists across reboots) |
 | Touchpad | Tap to click, natural scrolling, two-finger scrolling etc. (Cinnamon/GNOME) |
@@ -25,9 +25,11 @@ Everything in one place instead of config files. The UI is available in English 
 | Dual boot | Clock sync with Windows, fast-startup hint, NTFS partitions |
 | Maintenance & BIOS | Notes for the ThinkPad 13 (parts, screws, thermal paste, BIOS tips) |
 
-**Panel icon:** records the thermal comparison while a phase is active (see below). Starts at login by default (switch off under Profiles → Panel icon). `thinktune --tray` shows temperature and power in the panel, switches profiles via its menu and opens ThinkTune. Uses XApp (Linux Mint), AyatanaAppIndicator or GtkStatusIcon – whatever is available.
+**Panel icon:** records the thermal comparison while a phase is active (see below). Starts at login by default (switch off under Profiles → Panel icon). `thinktune --tray` shows temperature, power and **time left on battery** in the panel, switches profiles via its menu and opens ThinkTune. Uses XApp (Linux Mint), AyatanaAppIndicator or GtkStatusIcon – whatever is available.
 
 TLP changes are written **only as deviations from the defaults** to `/etc/tlp.d/99-thinktune.conf` (via `pkexec`, with a backup). Original files stay untouched.
+
+**Time left on battery** – more stable than the desktop applet: usable energy (actual capacity, not design, down to UPower's shutdown level `PercentageAction`) divided by the average draw of the last 15 minutes, measured from the battery's energy counter instead of the jumpy momentary value. Right after unplugging, the learned average of earlier battery sessions (≥ 10 min, last 30, stored in `~/.local/share/thinktune/battery-usage.json`) is blended in. While charging it shows the time until the charge limit. Restarts after plugging in/out and after standby.
 
 **Thermal comparison (before/after)** – page *System → Thermal comparison* or the script below: measure how well the device cools before and after a change – new thermal paste, a cleaned fan, a BIOS update, different power settings. Each phase (default 3 days) records temperature, fan speed, load, clock and throttling every 15 s while the panel icon runs; a fixed 18-minute test (3 min idle, 10 min full load, 5 min cool-down) gives a directly comparable curve. The result compares medians per load level (AC time only – battery time uses other power settings) and both test curves, as text and chart. All data stays local in `~/.local/share/thinktune/thermal/`.
 
@@ -65,7 +67,7 @@ xvfb-run -a python3 -m unittest tests.test_gui  # builds every page in DE and EN
 GitHub Actions runs both, checks the shell scripts with shellcheck and builds the .deb.
 
 ## Privacy
-Everything stays local. The battery history (`~/.local/share/thinktune/`) and the standby log (`/var/log/thinktune-sleep.log`, opt-in) are never sent anywhere. Firmware updates contact the LVFS only when you click.
+Everything stays local. The battery history and learned battery usage (`~/.local/share/thinktune/`) and the standby log (`/var/log/thinktune-sleep.log`, opt-in) are never sent anywhere. Firmware updates contact the LVFS only when you click.
 
 ## Requirements
 Linux with systemd, Python 3, PyGObject + GTK 3 (with cairo), `xinput` (TrackPoint, X11), `tlp` (battery/energy), `polkit` (pkexec).
