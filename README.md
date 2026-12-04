@@ -9,7 +9,7 @@ Everything in one place instead of config files. The UI is available in English 
 |---|---|
 | System | Model, BIOS, kernel, temperatures, fan, boot time |
 | Monitor | Live charts (5 min) for CPU temperature, fan, power and CPU load; **power hogs**: top processes and wakeup sources |
-| Profiles | **One-click profiles** Quiet / Balanced / Max. runtime / Performance (TLP + fan together, one password prompt); **export/import settings** to move to a new ThinkPad; panel icon on/off |
+| Profiles | **One-click profiles** Quiet / Balanced / Max. runtime / Performance (TLP + fan together, one password prompt); **export/import settings** to move to a new ThinkPad; panel icon on/off and **which values it shows** |
 | ThinkPad | Keyboard backlight, lid/button actions, fan, sleep mode, fingerprint status |
 | Fan | Live speed/level/temperature, **short fan boost** (level 1–7 or maximum, 30 s–10 min, then back to automatic), install thinkfan, Quiet/Balanced/Cool curves, one-click return to firmware control |
 | Battery | Health, cycles, Wh, power draw, **accurate time left** (see below), **runtime estimate and replacement check**, **health history** (daily, local), **charge limit**, one-time full charge |
@@ -25,7 +25,7 @@ Everything in one place instead of config files. The UI is available in English 
 | Dual boot | Clock sync with Windows, fast-startup hint, NTFS partitions |
 | Maintenance & BIOS | Notes for the ThinkPad 13 (parts, screws, thermal paste, BIOS tips) |
 
-**Panel icon:** records the thermal comparison while a phase is active (see below). Starts at login by default (switch off under Profiles → Panel icon). `thinktune --tray` shows temperature, power and **time left on battery** in the panel, switches profiles via its menu and opens ThinkTune. Uses XApp (Linux Mint), AyatanaAppIndicator or GtkStatusIcon – whatever is available.
+**Panel icon:** records the thermal comparison while a phase is active (see below). Starts at login by default (switch off under Profiles → Panel icon). `thinktune --tray` shows **your choice of values** next to the icon – CPU temperature, power, time left, time to charge limit, battery level, fan speed, CPU load, CPU clock (default: temperature, power, time left; choose under Profiles → Panel icon, applies within seconds) – switches profiles via its menu and opens ThinkTune. Uses XApp (Linux Mint), AyatanaAppIndicator or GtkStatusIcon – whatever is available.
 
 TLP changes are written **only as deviations from the defaults** to `/etc/tlp.d/99-thinktune.conf` (via `pkexec`, with a backup). Original files stay untouched.
 

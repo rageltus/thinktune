@@ -3,7 +3,7 @@ import sys, time
 import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk
-from . import profiles as P, backupcfg, fanctl, autostart
+from . import profiles as P, backupcfg, fanctl, autostart, traycfg
 from .common import page, heading, dim, msg, run_async
 from .i18n import T
 
@@ -63,8 +63,10 @@ class ProfilesPage(Gtk.Box):
 
         box.pack_start(Gtk.Separator(), False, False, 6)
         box.pack_start(heading(T("Symbol im Panel", "Panel icon")), False, False, 0)
-        box.pack_start(dim(T("Zeigt Temperatur und Leistung im Panel; Profile per Rechtsklick.",
-                             "Shows temperature and power in the panel; profiles via right-click.")), False, False, 0)
+        box.pack_start(dim(T("Zeigt die gewählten Werte neben dem Symbol; alle Werte im Tooltip, Profile per "
+                             "Rechtsklick. Änderungen gelten nach wenigen Sekunden.",
+                             "Shows the chosen values next to the icon; all values in the tooltip, profiles via "
+                             "right-click. Changes apply within a few seconds.")), False, False, 0)
         row = Gtk.Box(spacing=8)
         self.tray = Gtk.Switch(active=autostart.tray_enabled(), halign=Gtk.Align.START)
         self.tray.connect("notify::active", self.on_tray)
@@ -74,6 +76,17 @@ class ProfilesPage(Gtk.Box):
         st.connect("clicked", lambda *_a: autostart.start_tray(sys.argv[0]))
         row.pack_start(st, False, False, 0)
         box.pack_start(row, False, False, 0)
+        box.pack_start(Gtk.Label(label=T("Im Panel anzeigen:", "Show in panel:"), xalign=0), False, False, 0)
+        flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=4,
+                           column_spacing=12, homogeneous=True)
+        chosen = traycfg.load()
+        self.tray_items = {}
+        for key in traycfg.KEYS:
+            cb = Gtk.CheckButton(label=traycfg.name(key), active=key in chosen)
+            cb.connect("toggled", self.on_tray_items)
+            self.tray_items[key] = cb
+            flow.add(cb)
+        box.pack_start(flow, False, False, 0)
 
     def show_cur(self):
         c = P.current()
@@ -86,6 +99,12 @@ class ProfilesPage(Gtk.Box):
             if not ok:
                 msg(self.get_toplevel(), T("Nicht geändert:\n", "Not changed:\n") + err, Gtk.MessageType.ERROR)
         run_in_thread(lambda: P.apply(key), done)
+
+    def on_tray_items(self, *_a):
+        try:
+            traycfg.save([k for k, cb in self.tray_items.items() if cb.get_active()])
+        except OSError as e:
+            msg(self.get_toplevel(), T("Nicht gespeichert:\n", "Not saved:\n") + str(e), Gtk.MessageType.ERROR)
 
     def on_tray(self, sw, _p):
         autostart.set_tray_autostart(sw.get_active())

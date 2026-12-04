@@ -4,7 +4,7 @@ import os, subprocess, sys, time
 import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, GLib
-from . import sysinfo as S, profiles as P, history, autostart, thermal, battime
+from . import sysinfo as S, profiles as P, history, autostart, thermal, battime, traycfg
 from .i18n import T
 from .ui_profiles import NAMES
 
@@ -40,6 +40,8 @@ class Tray:
         self.est = battime.Estimator()          # Restlaufzeit: Verbrauch gemittelt, fuer GUI geteilt
         self.res = battime.reserve()
         self.typ = battime.typical()
+        self.items, self.items_mtime = traycfg.load(), traycfg.mtime()   # Werte neben dem Symbol
+        self.prev_cpu = S.cpu_times()
         self.menu = Gtk.Menu()
         self.build_menu()
         if self.kind == "xapp":
@@ -119,14 +121,23 @@ class Tray:
         r, end = self.battery()
         w = S.watts(self.bat) if self.bat else None
         cap = S.bat(self.bat, "capacity") if self.bat else ""
-        parts = []
-        if t is not None:
-            parts.append("%.0f°C" % t)
-        if w and S.bat(self.bat, "status") == "Discharging":
-            parts.append("%.1f W" % w)
-        if r and r["state"] == "discharging" and r["seconds"] is not None:
-            parts.append(battime.fmt(r["seconds"]))
-        label = "  ".join(parts)
+        if traycfg.mtime() != self.items_mtime:          # in der Anwendung geaendert -> sofort uebernehmen
+            self.items, self.items_mtime = traycfg.load(), traycfg.mtime()
+        cpu = S.cpu_times()
+        load, self.prev_cpu = S.cpu_percent(self.prev_cpu, cpu), cpu
+        state = r["state"] if r else None
+        mhz = thermal.mhz() if "mhz" in self.items else None
+        vals = {
+            "temp": t,
+            "power": w if w and S.bat(self.bat, "status") == "Discharging" else None,
+            "time": r["seconds"] if state == "discharging" else None,
+            "charge": r["seconds"] if state == "charging" else None,
+            "percent": S.num(cap) if cap else None,
+            "fan": S.fan_rpm() if "fan" in self.items else None,
+            "load": load,
+            "mhz": mhz,                                 # MHz
+        }
+        label = traycfg.label(vals, self.items)
         rpm = S.fan_rpm()
         tip = "ThinkTune\n%s: %s\n%s: %s\n%s: %s%%" % (
             T("CPU", "CPU"), "%.0f °C" % t if t is not None else "–",
@@ -146,7 +157,7 @@ class Tray:
             self.icon.set_label(label)
             self.icon.set_tooltip_text(tip)
         elif self.kind == "ayatana":
-            self.icon.set_label(label, "00°C  00.0 W  0:00 h")
+            self.icon.set_label(label, traycfg.guide(self.items))
         else:
             self.icon.set_tooltip_text(tip)
         return True
